@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1795851439180",
+  "lastUpdated": "1795893701970",
   "apps": [
     {
       "id": "nox_store",
@@ -228,10 +228,5 @@
       "isFeatured": false,
       "isSelfApp": false
     }
-  ],
-  "storeNotice": {
-    "title": "STORE ANNOUNCEMENT",
-    "message": "কোথাও প্রবলেম হলে আমাকে জানাবেন",
-    "type": "WARNING"
-  }
+  ]
 }
