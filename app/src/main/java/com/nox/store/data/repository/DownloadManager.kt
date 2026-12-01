@@ -6,7 +6,9 @@ import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +20,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 class DownloadManager(private val context: Context) {
@@ -45,9 +48,34 @@ class DownloadManager(private val context: Context) {
         return File(apkDir, "${app.packageName}_${cleanVersion}_v${app.latestVersionCode}.apk")
     }
 
-    private fun isValidCachedApk(file: File, expectedSize: Long): Boolean {
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            var read: Int
+            while (input.read(buffer).also { read = it } != -1) {
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** True when no hash is published, or the file matches the published SHA-256. */
+    private fun matchesExpectedHash(file: File, expectedSha256: String): Boolean {
+        val expected = expectedSha256.trim().lowercase()
+        if (expected.length != 64) return true
+        return try {
+            sha256Of(file) == expected
+        } catch (e: Exception) {
+            Log.w(TAG, "Hash check failed for ${file.name}", e)
+            false
+        }
+    }
+
+    private fun isValidCachedApk(file: File, expectedSize: Long, expectedSha256: String = ""): Boolean {
         if (!file.exists() || file.length() == 0L) return false
         if (expectedSize > 0L && file.length() != expectedSize) return false
+        if (!matchesExpectedHash(file, expectedSha256)) return false
         return try {
             context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) != null
         } catch (_: Exception) {
@@ -80,7 +108,7 @@ class DownloadManager(private val context: Context) {
         val destinationFile = getDestinationFile(app)
 
         // Reuse valid already-downloaded APK instead of re-downloading
-        if (isValidCachedApk(destinationFile, app.sizeBytes)) {
+        if (isValidCachedApk(destinationFile, app.sizeBytes, app.sha256)) {
             Log.i(TAG, "Reusing cached valid APK for ${app.packageName}: ${destinationFile.name}")
             updateState(app.packageName, DownloadState.Downloaded(destinationFile))
             if (autoInstall) {
@@ -93,12 +121,23 @@ class DownloadManager(private val context: Context) {
         val tempFile = File(apkDir, "${destinationFile.name}.tmp")
 
         try {
-            val request = Request.Builder()
+            // Resume support: if a partial file exists, ask the server for the remaining bytes only
+            val alreadyDownloaded = if (tempFile.exists()) tempFile.length() else 0L
+            val requestBuilder = Request.Builder()
                 .url(app.downloadUrl)
                 .header("User-Agent", "NoxStore/1.0.0")
-                .build()
+            if (alreadyDownloaded > 0L) {
+                requestBuilder.header("Range", "bytes=$alreadyDownloaded-")
+            }
+            val request = requestBuilder.build()
 
             client.newCall(request).execute().use { response ->
+                if (response.code == 416) {
+                    // Partial file is invalid for this URL (e.g. file changed) -> start over next time
+                    tempFile.delete()
+                    updateState(app.packageName, DownloadState.Failed("Download was reset, please try again"))
+                    return@withContext
+                }
                 if (!response.isSuccessful) {
                     val error = "HTTP ${response.code}: ${response.message}"
                     updateState(app.packageName, DownloadState.Failed(error))
@@ -110,18 +149,24 @@ class DownloadManager(private val context: Context) {
                     return@withContext
                 }
 
-                val totalBytes = if (body.contentLength() > 0) body.contentLength() else app.sizeBytes
-                var downloadedBytes = 0L
+                val isResumed = response.code == 206 && alreadyDownloaded > 0L
+                val startOffset = if (isResumed) alreadyDownloaded else 0L
+                val totalBytes = if (body.contentLength() > 0) body.contentLength() + startOffset else app.sizeBytes
+                var downloadedBytes = startOffset
+                if (isResumed) {
+                    Log.i(TAG, "Resuming ${app.packageName} from $startOffset bytes")
+                }
                 var lastProgressUpdate = System.currentTimeMillis()
                 var bytesSinceLastUpdate = 0L
                 var currentSpeed = 0L
 
                 val inputStream: InputStream = body.byteStream()
-                FileOutputStream(tempFile).use { outputStream ->
+                FileOutputStream(tempFile, isResumed).use { outputStream ->
                     val buffer = ByteArray(32768)
                     var read: Int
 
                     while (inputStream.read(buffer).also { read = it } != -1) {
+                        ensureActive() // stop promptly when the user cancels / pauses
                         outputStream.write(buffer, 0, read)
                         downloadedBytes += read
                         bytesSinceLastUpdate += read
@@ -148,6 +193,17 @@ class DownloadManager(private val context: Context) {
                 }
                 inputStream.close()
 
+                // Security: verify the APK against the published SHA-256 before installing
+                if (!matchesExpectedHash(tempFile, app.sha256)) {
+                    tempFile.delete()
+                    Log.e(TAG, "SHA-256 mismatch for ${app.packageName}; refusing to install")
+                    updateState(
+                        app.packageName,
+                        DownloadState.Failed("Security check failed: the downloaded file doesn't match the published version. Please try again later.")
+                    )
+                    return@withContext
+                }
+
                 if (destinationFile.exists()) destinationFile.delete()
                 if (!tempFile.renameTo(destinationFile)) {
                     tempFile.copyTo(destinationFile, overwrite = true)
@@ -160,10 +216,17 @@ class DownloadManager(private val context: Context) {
                     triggerInstall(app, destinationFile, unattended)
                 }
             }
+        } catch (e: CancellationException) {
+            // Paused / cancelled by the user: keep the partial file so the next attempt resumes
+            Log.i(TAG, "Download paused for ${app.packageName} (${tempFile.length()} bytes kept)")
+            throw e
         } catch (e: Exception) {
-            if (tempFile.exists()) tempFile.delete()
+            // Keep the partial file: tapping Retry continues from where it stopped
             Log.e(TAG, "Download error for ${app.packageName}", e)
-            updateState(app.packageName, DownloadState.Failed(e.localizedMessage ?: "Download failed"))
+            updateState(
+                app.packageName,
+                DownloadState.Failed(e.localizedMessage ?: "Download failed — tap Retry to continue")
+            )
         }
     }
 

@@ -16,5 +16,5 @@ data class StoreSettings(
     val autoUpdateIntervalHours: Long = 12L,
     val darkTheme: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val dynamicColors: Boolean = true
+    val dynamicColors: Boolean = false
 )

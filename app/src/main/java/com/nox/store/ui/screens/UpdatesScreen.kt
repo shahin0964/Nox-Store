@@ -1,5 +1,11 @@
 package com.nox.store.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,28 +27,41 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nox.store.R
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
 import com.nox.store.ui.components.AppCardRow
+import com.nox.store.ui.components.PillButton
+import com.nox.store.ui.components.ScreenHeader
 import com.nox.store.ui.components.SectionHeader
 import com.nox.store.ui.theme.NoxInstallGreen
-import com.nox.store.ui.theme.NoxUpdateBlue
+import java.text.DecimalFormat
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesScreen(
     apps: List<AppItem>,
@@ -57,239 +76,263 @@ fun UpdatesScreen(
     val colorScheme = MaterialTheme.colorScheme
     val pendingUpdates = apps.filter { it.hasUpdate }
     val upToDateApps = apps.filter { it.isInstalled && !it.hasUpdate }
+    val totalUpdateBytes = pendingUpdates.sumOf { it.sizeBytes }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colorScheme.background)
     ) {
-        // Fixed / Sticky Header Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colorScheme.background)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeader(
+            title = stringResource(R.string.updates_title),
+            subtitle = if (pendingUpdates.isEmpty()) stringResource(R.string.updates_none)
+            else pluralStringResource(R.plurals.updates_pending, pendingUpdates.size, pendingUpdates.size)
         ) {
-            Column {
-                Text(
-                    text = "App Updates",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface
-                    )
-                )
-                Text(
-                    text = "${pendingUpdates.size} updates pending",
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceVariant
-                )
-            }
-
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colorScheme.surfaceVariant)
-                    .border(1.dp, colorScheme.outline, RoundedCornerShape(14.dp))
-                    .clickable(enabled = !isRefreshing) { onRefresh() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.surfaceContainerHigh)
+                    .clickable(enabled = !isRefreshing) { onRefresh() },
                 contentAlignment = Alignment.Center
             ) {
                 if (isRefreshing) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = colorScheme.secondary,
+                        modifier = Modifier.size(20.dp),
+                        color = colorScheme.primary,
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Check for updates",
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Check now",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.secondary
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Check for updates",
+                        tint = colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
 
-        // Scrollable content
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 100.dp)
         ) {
-            // Automatic Background Update Banner
+            // Auto-update status card
             item {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                        .padding(14.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NoxInstallGreen.copy(alpha = 0.10f))
+                        .border(1.dp, NoxInstallGreen.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(NoxInstallGreen.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Security,
-                                contentDescription = null,
-                                tint = NoxInstallGreen,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Automatic Updates Active",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Android 12–15 unattended background updates enabled.",
-                                fontSize = 11.sp,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Action: Update All Button
-            if (pendingUpdates.isNotEmpty()) {
-                item {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(NoxInstallGreen.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(NoxUpdateBlue)
-                                .clickable { onUpdateAll() }
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SystemUpdate,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Update All (${pendingUpdates.size})",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                            }
-
-                            val totalUpdateSize = pendingUpdates.sumOf { it.sizeBytes }
-                            Text(
-                                text = "${(totalUpdateSize / (1024 * 1024))} MB total",
-                                color = Color(0xFFD4E3FC),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = NoxInstallGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.updates_auto_on),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.updates_auto_on_sub),
+                            fontSize = 12.sp,
+                            color = colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
-            // Pending Updates Section
             if (pendingUpdates.isNotEmpty()) {
+                // Update-all bar (Play style)
                 item {
-                    SectionHeader(title = "Updates Available (${pendingUpdates.size})")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.updates_available),
+                                style = MaterialTheme.typography.titleLarge.copy(color = colorScheme.onSurface)
+                            )
+                            if (totalUpdateBytes > 0) {
+                                Text(
+                                    text = stringResource(R.string.updates_total, formatBytes(totalUpdateBytes)),
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurfaceVariant)
+                                )
+                            }
+                        }
+                        PillButton(
+                            text = stringResource(R.string.action_update_all),
+                            container = colorScheme.primary,
+                            content = colorScheme.onPrimary,
+                            onClick = onUpdateAll
+                        )
+                    }
                 }
 
                 items(pendingUpdates) { app ->
                     val state = downloadStates[app.packageName] ?: DownloadState.Idle
-                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 8.dp)) {
                         AppCardRow(
                             app = app,
                             downloadState = state,
                             onClick = { onAppClick(app) },
                             onActionClick = { onUpdateApp(app) }
                         )
+                        if (app.changelog.isNotEmpty()) {
+                            WhatsNew(app = app)
+                        }
                     }
                 }
             } else {
                 item {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 30.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 32.dp, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .background(NoxInstallGreen.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
                                 tint = NoxInstallGreen,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "All Apps are Up to Date",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "No updates pending right now.",
-                                fontSize = 12.sp,
-                                color = colorScheme.onSurfaceVariant
+                                modifier = Modifier.size(42.dp)
                             )
                         }
-                    }
-                }
-            }
-
-            // Up to date installed apps
-            if (upToDateApps.isNotEmpty()) {
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    SectionHeader(title = "Recently Updated & Installed (${upToDateApps.size})")
-                }
-
-                items(upToDateApps) { app ->
-                    val state = downloadStates[app.packageName] ?: DownloadState.Idle
-                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                        AppCardRow(
-                            app = app,
-                            downloadState = state,
-                            onClick = { onAppClick(app) },
-                            onActionClick = { onAppClick(app) }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = stringResource(R.string.updates_caught_up),
+                            style = MaterialTheme.typography.titleLarge.copy(color = colorScheme.onSurface)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.updates_caught_up_sub),
+                            style = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurfaceVariant)
                         )
                     }
                 }
             }
+
+            if (upToDateApps.isNotEmpty()) {
+                item {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        color = colorScheme.outline.copy(alpha = 0.6f),
+                        thickness = 0.5.dp
+                    )
+                    SectionHeader(
+                        title = stringResource(R.string.updates_installed),
+                        subtitle = stringResource(R.string.updates_installed_sub, upToDateApps.size)
+                    )
+                }
+
+                items(upToDateApps) { app ->
+                    val state = downloadStates[app.packageName] ?: DownloadState.Idle
+                    AppCardRow(
+                        app = app,
+                        downloadState = state,
+                        onClick = { onAppClick(app) },
+                        // Installed + no update => handler opens the app
+                        onActionClick = { onUpdateApp(app) },
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+            }
+        }
         }
     }
+}
+
+/** Expandable "What's new" changelog, like the Play Store updates list. */
+@Composable
+private fun WhatsNew(app: AppItem) {
+    val colorScheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "whatsNewArrow")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 82.dp, end = 12.dp, bottom = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 4.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.whats_new, app.latestVersionName),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colorScheme.primary
+            )
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = colorScheme.primary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(arrowRotation)
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                app.changelog.forEach { line ->
+                    Text(
+                        text = "• $line",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) "${DecimalFormat("#.#").format(mb)} MB" else "${bytes / 1024} KB"
 }

@@ -33,7 +33,9 @@ data class AppItem(
     val isSelfApp: Boolean = false,
     val isDevVerified: Boolean = false,
     val devBadgeLevel: String = "Starter",
-    val releaseDate: String = "Recent"
+    val releaseDate: String = "Recent",
+    /** Optional lowercase hex SHA-256 of the APK at [downloadUrl]; verified after download. */
+    val sha256: String = ""
 ) {
     val isInstalled: Boolean
         get() = installedVersionCode != null

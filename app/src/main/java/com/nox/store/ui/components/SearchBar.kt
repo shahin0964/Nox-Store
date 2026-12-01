@@ -1,7 +1,6 @@
 package com.nox.store.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,6 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -37,30 +41,32 @@ fun StoreSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search apps, games & tools...",
-    onProfileClick: () -> Unit = {}
+    placeholder: String = "Search for apps & tools",
+    onProfileClick: () -> Unit = {},
+    onFocusChanged: (Boolean) -> Unit = {},
+    onSearch: (String) -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(50.dp)
-            .clip(RoundedCornerShape(25.dp))
-            .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(25.dp))
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(colorScheme.surfaceContainerHigh)
+            .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = "Search",
             tint = colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(22.dp)
         )
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Box(
             modifier = Modifier.weight(1f),
@@ -70,7 +76,8 @@ fun StoreSearchBar(
                 Text(
                     text = placeholder,
                     color = colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
+                    fontSize = 15.sp,
+                    maxLines = 1
                 )
             }
 
@@ -80,11 +87,20 @@ fun StoreSearchBar(
                 singleLine = true,
                 textStyle = TextStyle(
                     color = colorScheme.onSurface,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 cursorBrush = SolidColor(colorScheme.primary),
-                modifier = Modifier.fillMaxWidth()
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        onSearch(query)
+                        focusManager.clearFocus()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { onFocusChanged(it.isFocused) }
             )
         }
 
@@ -94,8 +110,10 @@ fun StoreSearchBar(
                 contentDescription = "Clear",
                 tint = colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
                     .clickable { onQueryChange("") }
+                    .padding(6.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
@@ -103,7 +121,7 @@ fun StoreSearchBar(
         // Profile / Developer Studio Button
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(

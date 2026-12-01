@@ -1,12 +1,18 @@
 package com.nox.store.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,16 +26,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -48,16 +58,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nox.store.R
 import com.nox.store.data.model.AppThemeMode
 import com.nox.store.data.model.StoreSettings
 import com.nox.store.data.repository.InstallerManager
+import com.nox.store.ui.components.AppIcon
+import com.nox.store.ui.components.ScreenHeader
+import com.nox.store.ui.theme.NoxAccentPink
 import com.nox.store.ui.theme.NoxInstallGreen
+import com.nox.store.ui.theme.NoxUpdateBlue
 import com.nox.store.ui.theme.NoxWarning
+import com.nox.store.worker.AutoUpdateWorker
 
 @Composable
 fun SettingsScreen(
@@ -78,8 +95,34 @@ fun SettingsScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+    }
+
+    // Saves settings and re-schedules the background worker immediately when
+    // anything that affects it changes (previously this only applied after a restart).
+    val updateSettings: (StoreSettings) -> Unit = { newSettings ->
+        onSettingsChanged(newSettings)
+        val workerChanged = newSettings.autoUpdateEnabled != settings.autoUpdateEnabled ||
+                newSettings.wifiOnly != settings.wifiOnly ||
+                newSettings.autoUpdateIntervalHours != settings.autoUpdateIntervalHours
+        if (workerChanged) {
+            if (newSettings.autoUpdateEnabled) {
+                AutoUpdateWorker.schedule(
+                    context = context,
+                    intervalHours = newSettings.autoUpdateIntervalHours,
+                    wifiOnly = newSettings.wifiOnly
+                )
+            } else {
+                AutoUpdateWorker.cancel(context)
+            }
         }
     }
 
@@ -88,290 +131,271 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(colorScheme.background)
     ) {
-        // Fixed / Sticky Top Header
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colorScheme.background)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            Text(
-                text = "Store Settings",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface
-                )
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Theme, dynamic colors & background updates",
-                fontSize = 12.sp,
-                color = colorScheme.onSurfaceVariant
-            )
-        }
+        ScreenHeader(
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.settings_sub)
+        )
 
-        // Scrollable content
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 100.dp)
         ) {
-            // Section: Appearance & Theme
+            // Install permission status (most important, shown first)
             item {
-                SectionTitle(title = "Appearance & Dynamic Theme")
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                        .padding(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = null,
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
+                SettingsGroupTitle(stringResource(R.string.settings_permissions))
+                SettingsCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { InstallerManager.openInstallPermissionSettings(context) }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconBadge(
+                            icon = if (canInstall) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                            tint = if (canInstall) NoxInstallGreen else NoxWarning
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Theme Mode",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface
+                                text = if (canInstall) stringResource(R.string.settings_perm_ok) else stringResource(R.string.settings_perm_needed),
+                                style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
                             )
                             Text(
-                                text = "Choose System, Pure White, Dark, or AMOLED Black",
-                                fontSize = 11.sp,
+                                text = if (canInstall) stringResource(R.string.settings_perm_ok_sub)
+                                else stringResource(R.string.settings_perm_needed_sub),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant
+                        )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // 2x2 Theme Options Grid
-                    val modes = AppThemeMode.entries
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (rowIndex in 0 until 2) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                for (colIndex in 0 until 2) {
-                                    val mode = modes[rowIndex * 2 + colIndex]
-                                    val isSelected = settings.themeMode == mode
-                                    val swatchColor = when (mode) {
-                                        AppThemeMode.SYSTEM -> colorScheme.primary
-                                        AppThemeMode.LIGHT -> Color(0xFFFFFFFF)
-                                        AppThemeMode.DARK -> Color(0xFF141622)
-                                        AppThemeMode.AMOLED -> Color(0xFF000000)
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                if (isSelected) colorScheme.primary.copy(alpha = 0.16f)
-                                                else colorScheme.background
-                                            )
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) colorScheme.primary else colorScheme.outline,
-                                                shape = RoundedCornerShape(12.dp)
-                                            )
-                                            .clickable {
-                                                onSettingsChanged(settings.copy(themeMode = mode))
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchColor)
-                                                .border(1.dp, colorScheme.outline, CircleShape)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = mode.label,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) colorScheme.primary else colorScheme.onSurface
-                                            )
-                                        }
-                                    }
-                                }
+            // Appearance
+            item {
+                SettingsGroupTitle(stringResource(R.string.settings_appearance))
+                SettingsCard {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_theme),
+                            style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AppThemeMode.entries.forEach { mode ->
+                                ThemePreviewTile(
+                                    mode = mode,
+                                    selected = settings.themeMode == mode,
+                                    onClick = { updateSettings(settings.copy(themeMode = mode)) },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SettingSwitchRow(
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = "Material You Dynamic Colors",
-                            subtitle = "Adapt accent palette from your phone wallpaper",
-                            checked = settings.dynamicColors,
-                            onCheckedChange = { onSettingsChanged(settings.copy(dynamicColors = it)) }
-                        )
-                    }
-                }
-            }
-
-            // Section: Background Updates
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                SectionTitle(title = "Background Auto-Updates")
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Sync,
-                        title = "Automatic Background Update",
-                        subtitle = "Check & download updates automatically",
-                        checked = settings.autoUpdateEnabled,
-                        onCheckedChange = { onSettingsChanged(settings.copy(autoUpdateEnabled = it)) }
-                    )
-
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.SystemUpdate,
-                        title = "Play Store Silent Install",
-                        subtitle = "Install owned updates silently without dialogs (Android 12+)",
-                        checked = settings.unattendedMode,
-                        onCheckedChange = { onSettingsChanged(settings.copy(unattendedMode = it)) }
-                    )
-
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Wifi,
-                        title = "Only Update Over Wi-Fi",
-                        subtitle = "Prevent downloading APK updates using mobile data",
-                        checked = settings.wifiOnly,
-                        onCheckedChange = { onSettingsChanged(settings.copy(wifiOnly = it)) }
-                    )
-
-                    SettingSwitchRow(
-                        icon = Icons.Rounded.Notifications,
-                        title = "Show Update Notifications",
-                        subtitle = "Notify when background updates are finished",
-                        checked = settings.notifyOnUpdate,
-                        onCheckedChange = { onSettingsChanged(settings.copy(notifyOnUpdate = it)) }
-                    )
-                }
-            }
-
-            // Section: Install Permission Status
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                SectionTitle(title = "Install Permissions")
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                        .clickable { InstallerManager.openInstallPermissionSettings(context) }
-                        .padding(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (canInstall) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = if (canInstall) NoxInstallGreen else NoxWarning,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (canInstall) "Install Unknown Apps: Allowed" else "Install Unknown Apps: Action Required",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (canInstall) {
-                                    "Nox Store is authorized to install & update apps. Tap to manage."
-                                } else {
-                                    "Tap here to enable 'Allow from this source' so APKs can install!"
-                                },
-                                fontSize = 11.sp,
-                                color = colorScheme.onSurfaceVariant
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        CardDivider()
+                        // Per-app language (Android 13+): opens the system picker for Nox Store
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    try {
+                                        val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS)
+                                            .setData(Uri.fromParts("package", context.packageName, null))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_LOCALE_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconBadge(icon = Icons.Rounded.Translate, tint = NoxUpdateBlue)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_language),
+                                    style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_language_sub),
+                                    fontSize = 12.sp,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = colorScheme.onSurfaceVariant
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            imageVector = Icons.Rounded.Security,
-                            contentDescription = null,
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Tip: Once an app is installed or updated once via Nox Store on Android 14/15, future updates apply silently in the background. Disable 'Scan apps with Play Protect' in Play Store settings if Play Protect blocks custom APKs.",
-                            fontSize = 11.sp,
-                            color = colorScheme.onSurfaceVariant,
-                            lineHeight = 16.sp
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        CardDivider()
+                        SettingSwitchRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            iconTint = NoxAccentPink,
+                            title = stringResource(R.string.settings_wallpaper),
+                            subtitle = stringResource(R.string.settings_wallpaper_sub),
+                            checked = settings.dynamicColors,
+                            onCheckedChange = { updateSettings(settings.copy(dynamicColors = it)) }
                         )
                     }
                 }
             }
 
-            // Section: About
+            // Auto-updates
             item {
-                Spacer(modifier = Modifier.height(10.dp))
-                SectionTitle(title = "About Nox Store")
+                SettingsGroupTitle(stringResource(R.string.settings_auto_update_group))
+                SettingsCard {
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Sync,
+                        iconTint = colorScheme.primary,
+                        title = stringResource(R.string.settings_auto_update),
+                        subtitle = stringResource(R.string.settings_auto_update_sub),
+                        checked = settings.autoUpdateEnabled,
+                        onCheckedChange = { updateSettings(settings.copy(autoUpdateEnabled = it)) }
+                    )
+                    CardDivider()
 
-                Column(
+                    // Interval picker
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(icon = Icons.Rounded.Schedule, tint = NoxUpdateBlue)
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_interval),
+                                    style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_interval_sub),
+                                    fontSize = 12.sp,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        SegmentedPicker(
+                            options = listOf(6L to "6h", 12L to "12h", 24L to "24h"),
+                            selected = settings.autoUpdateIntervalHours,
+                            enabled = settings.autoUpdateEnabled,
+                            onSelect = { updateSettings(settings.copy(autoUpdateIntervalHours = it)) }
+                        )
+                    }
+                    CardDivider()
+
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        iconTint = colorScheme.primary,
+                        title = stringResource(R.string.settings_silent),
+                        subtitle = stringResource(R.string.settings_silent_sub),
+                        checked = settings.unattendedMode,
+                        onCheckedChange = { updateSettings(settings.copy(unattendedMode = it)) }
+                    )
+                    CardDivider()
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Wifi,
+                        iconTint = NoxUpdateBlue,
+                        title = stringResource(R.string.settings_wifi),
+                        subtitle = stringResource(R.string.settings_wifi_sub),
+                        checked = settings.wifiOnly,
+                        onCheckedChange = { updateSettings(settings.copy(wifiOnly = it)) }
+                    )
+                    CardDivider()
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Notifications,
+                        iconTint = NoxWarning,
+                        title = stringResource(R.string.settings_notifications),
+                        subtitle = stringResource(R.string.settings_notifications_sub),
+                        checked = settings.notifyOnUpdate,
+                        onCheckedChange = { updateSettings(settings.copy(notifyOnUpdate = it)) }
+                    )
+                }
+            }
+
+            // Tip
+            item {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                        .padding(16.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colorScheme.primary.copy(alpha = 0.08f))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "After an app is installed once through Nox Store, later updates can install silently on Android 12+. If Play Protect blocks an install, turn off \"Scan apps with Play Protect\" in the Play Store settings.",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // About
+            item {
+                SettingsGroupTitle(stringResource(R.string.settings_about))
+                SettingsCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIcon(
+                            iconUrl = "",
+                            appName = "Nox Store",
+                            sizeDp = 52,
+                            packageName = context.packageName
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Nox Store",
+                                style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_version, versionName),
+                                fontSize = 12.sp,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
                         Icon(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = null,
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Nox Store",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
+                            tint = colorScheme.onSurfaceVariant
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
+                    CardDivider()
                     Text(
-                        text = "Package: com.nox.store\nTarget SDK: Android 15 (API 35)\nCrafted for autonomous package distribution and silent background updates.",
+                        text = "Package com.nox.store • Target SDK 35 (Android 15)\nApp distribution with silent background updates.",
                         fontSize = 12.sp,
+                        lineHeight = 18.sp,
                         color = colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
@@ -380,20 +404,191 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionTitle(title: String) {
+private fun SettingsGroupTitle(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+        style = MaterialTheme.typography.labelLarge.copy(
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold
         ),
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 18.dp, bottom = 8.dp)
     )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        content = content
+    )
+}
+
+@Composable
+private fun CardDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 68.dp),
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+        thickness = 0.5.dp
+    )
+}
+
+@Composable
+private fun IconBadge(icon: ImageVector, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ThemePreviewTile(
+    mode: AppThemeMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val (bg, card, line) = when (mode) {
+        AppThemeMode.SYSTEM -> Triple(Color(0xFF6B6F86), Color(0xFFB9BCCD), Color(0xFFFFFFFF))
+        AppThemeMode.LIGHT -> Triple(Color(0xFFF7F8FC), Color(0xFFFFFFFF), Color(0xFFDDE0EC))
+        AppThemeMode.DARK -> Triple(Color(0xFF11131D), Color(0xFF1F2333), Color(0xFF3A3F58))
+        AppThemeMode.AMOLED -> Triple(Color(0xFF000000), Color(0xFF111116), Color(0xFF2A2A36))
+    }
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else colorScheme.outline,
+        animationSpec = tween(200),
+        label = "themeTileBorder"
+    )
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(bg)
+                .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
+                .padding(8.dp)
+        ) {
+            // Tiny mock UI
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(card)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colorScheme.primary)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(line)
+                    )
+                }
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = colorScheme.onPrimary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = mode.label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun <T> SegmentedPicker(
+    options: List<Pair<T, String>>,
+    selected: T,
+    enabled: Boolean,
+    onSelect: (T) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colorScheme.surfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) colorScheme.primary else Color.Transparent,
+                animationSpec = tween(200),
+                label = "segmentBg"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(bg)
+                    .clickable(enabled = enabled) { onSelect(value) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        !enabled -> colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        isSelected -> colorScheme.onPrimary
+                        else -> colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun SettingSwitchRow(
     icon: ImageVector,
+    iconTint: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -404,47 +599,35 @@ private fun SettingSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colorScheme.secondary,
-                modifier = Modifier.size(20.dp)
+        IconBadge(icon = icon, tint = iconTint)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(color = colorScheme.onSurface)
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    lineHeight = 15.sp
-                )
-            }
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = colorScheme.onSurfaceVariant
+            )
         }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
+        Spacer(modifier = Modifier.width(10.dp))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = colorScheme.primary,
+                checkedBorderColor = Color.Transparent,
                 uncheckedThumbColor = colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = colorScheme.outline
+                uncheckedTrackColor = colorScheme.surfaceContainerHigh,
+                uncheckedBorderColor = colorScheme.outline
             )
         )
     }

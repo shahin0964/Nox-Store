@@ -42,6 +42,11 @@ class AppsRepository(private val context: Context) {
         File(context.filesDir, "published_apps.json")
     }
 
+    /** Last successfully downloaded apps.json, so the store works offline. */
+    private val catalogCacheFile by lazy {
+        File(context.filesDir, "catalog_cache.json")
+    }
+
     init {
         loadCatalog()
         refreshInstalledStatus()
@@ -53,10 +58,18 @@ class AppsRepository(private val context: Context) {
         // 1. Always include official Nox Store as base self-updating app
         list.add(detectInstalledVersion(baseNoxStoreApp))
 
-        // 2. Load locally published apps by developers on this device
+        // 2. Offline cache of the last downloaded catalog (shown instantly, even without internet)
+        val cached = try {
+            if (catalogCacheFile.exists()) parseAppsJson(catalogCacheFile.readText()) else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        list.addAll(cached.filter { it.packageName != baseNoxStoreApp.packageName }.map { detectInstalledVersion(it) })
+
+        // 3. Load locally published apps by developers on this device
         list.addAll(loadLocalPublishedApps().map { detectInstalledVersion(it) })
 
-        _apps.value = list
+        _apps.value = list.distinctBy { it.packageName }
     }
 
     fun refreshInstalledStatus() {
@@ -84,6 +97,11 @@ class AppsRepository(private val context: Context) {
                         parseRemoteNoticeIfPresent(bodyString)
                         val parsed = parseAppsJson(bodyString)
                         if (parsed.isNotEmpty()) {
+                            try {
+                                catalogCacheFile.writeText(bodyString)
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Could not write catalog cache: ${e.message}")
+                            }
                             mergeAndSyncCatalog(parsed)
                         }
                     }
@@ -275,6 +293,7 @@ class AppsRepository(private val context: Context) {
                     put("targetSdk", app.targetSdk)
                     put("isFeatured", app.isFeatured)
                     put("isSelfApp", app.isSelfApp)
+                    put("sha256", app.sha256)
                 }
                 array.put(obj)
             }
@@ -380,6 +399,7 @@ class AppsRepository(private val context: Context) {
         var latestVersionName = baseApp.latestVersionName
         var downloadUrl = baseApp.downloadUrl
         var sizeBytes = baseApp.sizeBytes
+        var sha256 = baseApp.sha256
         var realDownloads = 0L
         val changelog = mutableListOf<String>()
 
@@ -425,7 +445,18 @@ class AppsRepository(private val context: Context) {
 
                         if (assetName.endsWith(".apk", ignoreCase = true)) {
                             if (!apkFound || assetName.contains("latest", ignoreCase = true)) {
-                                downloadUrl = asset.getString("browser_download_url")
+                                val assetUrl = asset.getString("browser_download_url")
+                                // GitHub exposes "digest": "sha256:<hex>" for release assets.
+                                val assetDigest = asset.optString("digest", "")
+                                    .removePrefix("sha256:")
+                                    .trim()
+                                    .lowercase()
+                                sha256 = when {
+                                    assetDigest.length == 64 -> assetDigest
+                                    assetUrl == baseApp.downloadUrl -> baseApp.sha256
+                                    else -> "" // different file, unknown hash -> don't fail verification
+                                }
+                                downloadUrl = assetUrl
                                 sizeBytes = asset.optLong("size", sizeBytes)
                                 apkFound = true
                             }
@@ -456,6 +487,7 @@ class AppsRepository(private val context: Context) {
             latestVersionName = latestVersionName,
             downloadUrl = downloadUrl,
             sizeBytes = sizeBytes,
+            sha256 = sha256,
             realStars = realStars,
             realDownloads = realDownloads,
             description = description,
@@ -597,7 +629,8 @@ class AppsRepository(private val context: Context) {
                         isSelfApp = isSelf,
                         isDevVerified = obj.optBoolean("isDevVerified", isSelf || badge.isVerified),
                         devBadgeLevel = cleanOpt(obj, "devBadgeLevel", if (isSelf) "Store Founder" else badge.level),
-                        releaseDate = cleanOpt(obj, "releaseDate", "Recent")
+                        releaseDate = cleanOpt(obj, "releaseDate", "Recent"),
+                        sha256 = cleanOpt(obj, "sha256", "").lowercase()
                     )
                 )
             }

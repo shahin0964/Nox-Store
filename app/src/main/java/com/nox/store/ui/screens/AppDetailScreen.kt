@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Share
@@ -53,16 +55,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.nox.store.R
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
+import com.nox.store.NoxStoreApp
 import com.nox.store.ui.components.AppIcon
-import com.nox.store.ui.theme.NoxInstallGreen
-import com.nox.store.ui.theme.NoxUpdateBlue
+import com.nox.store.ui.components.ReviewsSection
+import com.nox.store.ui.theme.NoxAccentPink
 
 @Composable
 fun AppDetailScreen(
@@ -71,7 +76,9 @@ fun AppDetailScreen(
     onBackClick: () -> Unit,
     onActionClick: () -> Unit,
     onCancelDownload: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isWishlisted: Boolean = false,
+    onToggleWishlist: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
@@ -101,6 +108,14 @@ fun AppDetailScreen(
                     )
                 }
 
+                Row {
+                IconButton(onClick = onToggleWishlist) {
+                    Icon(
+                        imageVector = if (isWishlisted) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isWishlisted) "Remove from wishlist" else "Add to wishlist",
+                        tint = if (isWishlisted) NoxAccentPink else colorScheme.onSurface
+                    )
+                }
                 IconButton(
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -116,6 +131,24 @@ fun AppDetailScreen(
                         tint = colorScheme.onSurface
                     )
                 }
+                }
+            }
+        }
+
+        // Feature graphic (Play Store style) when the catalog provides a banner
+        if (app.bannerUrl.isNotBlank()) {
+            item {
+                AsyncImage(
+                    model = app.bannerUrl,
+                    contentDescription = "${app.name} banner",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colorScheme.surfaceContainerHigh)
+                )
             }
         }
 
@@ -130,7 +163,7 @@ fun AppDetailScreen(
                 AppIcon(
                     iconUrl = app.iconUrl,
                     appName = app.name,
-                    sizeDp = 76,
+                    sizeDp = 88,
                     packageName = app.packageName
                 )
 
@@ -153,9 +186,9 @@ fun AppDetailScreen(
                     ) {
                         Text(
                             text = app.developer,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.secondary
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.primary
                         )
                         if (app.isDevVerified || app.isSelfApp) {
                             Icon(
@@ -345,8 +378,8 @@ fun AppDetailScreen(
                                     .fillMaxWidth()
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(4.dp)),
-                                color = colorScheme.secondary,
-                                trackColor = colorScheme.outline
+                                color = colorScheme.primary,
+                                trackColor = colorScheme.primary.copy(alpha = 0.15f)
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -435,29 +468,71 @@ fun AppDetailScreen(
                                 }
                             }
 
-                            val (btnText, btnColor) = when {
-                                app.isSelfApp && app.hasUpdate -> "Update Nox Store to v${app.latestVersionName}" to NoxUpdateBlue
-                                app.hasUpdate -> "Update to v${app.latestVersionName}" to NoxUpdateBlue
-                                app.isInstalled -> "Open Application" to colorScheme.primary
-                                downloadState is DownloadState.Downloaded -> "Install Downloaded APK" to NoxInstallGreen
-                                else -> "Install" to NoxInstallGreen
+                            val btnText = when {
+                                app.isSelfApp && app.hasUpdate -> "Update Nox Store to v${app.latestVersionName}"
+                                app.hasUpdate -> "Update to v${app.latestVersionName}"
+                                app.isInstalled -> stringResource(R.string.action_open)
+                                downloadState is DownloadState.Downloaded -> stringResource(R.string.action_install)
+                                else -> stringResource(R.string.action_install)
                             }
+                            val isTonal = app.isInstalled && !app.hasUpdate && app.isSelfApp
+                            val btnColor = if (isTonal) colorScheme.primary.copy(alpha = 0.14f) else colorScheme.primary
+                            val btnTextColor = if (isTonal) colorScheme.primary else colorScheme.onPrimary
 
+                            val canUninstall = app.isInstalled && !app.isSelfApp
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                            if (canUninstall) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .border(1.dp, colorScheme.outline, RoundedCornerShape(24.dp))
+                                        .clickable {
+                                            try {
+                                                val intent = Intent(
+                                                    Intent.ACTION_DELETE,
+                                                    Uri.parse("package:${app.packageName}")
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                // Fallback: open the system app info page
+                                                val info = Intent(
+                                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:${app.packageName}")
+                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(info)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_uninstall),
+                                        color = colorScheme.primary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .clip(RoundedCornerShape(25.dp))
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
                                     .background(btnColor)
                                     .clickable { onActionClick() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = btnText,
-                                    color = Color.White,
+                                    color = btnTextColor,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                            }
                             }
                         }
                     }
@@ -502,6 +577,12 @@ fun AppDetailScreen(
                     }
                 }
             }
+        }
+
+        // Ratings & reviews (on-device now, Supabase when configured in ReviewConfig)
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+            ReviewsSection(app = app, repository = NoxStoreApp.instance.reviewsRepository)
         }
 
         // What's New / Changelog

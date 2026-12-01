@@ -34,7 +34,7 @@ class SettingsRepository(context: Context) {
             autoUpdateIntervalHours = prefs.getLong(KEY_INTERVAL, 12L),
             darkTheme = prefs.getBoolean(KEY_DARK_THEME, true),
             themeMode = themeMode,
-            dynamicColors = prefs.getBoolean(KEY_DYNAMIC_COLORS, true)
+            dynamicColors = prefs.getBoolean(KEY_DYNAMIC_COLORS, false)
         )
     }
 
@@ -62,6 +62,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_INTERVAL = "interval_hours"
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_THEME_MODE = "theme_mode"
-        private const val KEY_DYNAMIC_COLORS = "dynamic_colors"
+        private const val KEY_DYNAMIC_COLORS = "dynamic_colors_v2"
     }
 }

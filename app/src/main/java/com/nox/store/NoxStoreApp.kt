@@ -6,6 +6,8 @@ import com.nox.store.data.repository.AppsRepository
 import com.nox.store.data.repository.DeveloperRepository
 import com.nox.store.data.repository.DownloadManager
 import com.nox.store.data.repository.SettingsRepository
+import com.nox.store.data.repository.ReviewsRepository
+import com.nox.store.data.repository.UserPrefsRepository
 import com.nox.store.worker.AutoUpdateWorker
 import com.nox.store.worker.NotificationHelper
 
@@ -26,11 +28,19 @@ class NoxStoreApp : Application() {
     lateinit var adminRepository: AdminRepository
         private set
 
+    lateinit var userPrefsRepository: UserPrefsRepository
+        private set
+
+    lateinit var reviewsRepository: ReviewsRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         instance = this
 
         settingsRepository = SettingsRepository(this)
+        userPrefsRepository = UserPrefsRepository(this)
+        reviewsRepository = ReviewsRepository(this)
         adminRepository = AdminRepository(this)
         developerRepository = DeveloperRepository(this)
         appsRepository = AppsRepository(this)

@@ -49,7 +49,8 @@ class MainActivity : ComponentActivity() {
                     downloadManager = app.downloadManager,
                     settingsRepository = app.settingsRepository,
                     developerRepository = app.developerRepository,
-                    adminRepository = app.adminRepository
+                    adminRepository = app.adminRepository,
+                    userPrefsRepository = app.userPrefsRepository
                 )
             }
         }

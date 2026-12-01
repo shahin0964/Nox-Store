@@ -2,43 +2,50 @@ package com.nox.store.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Nox Store Dark Theme Palette
-val NoxBackground = Color(0xFF0C0D14)
-val NoxSurface = Color(0xFF141622)
-val NoxCard = Color(0xFF1B1E2E)
-val NoxCardElevated = Color(0xFF24273C)
-val NoxCardBorder = Color(0xFF2D324D)
+// Nox Store Dark Theme Palette (deep midnight, slightly cooler & calmer)
+val NoxBackground = Color(0xFF0A0B12)
+val NoxSurface = Color(0xFF11131D)
+val NoxCard = Color(0xFF171A27)
+val NoxCardElevated = Color(0xFF1F2333)
+val NoxCardBorder = Color(0xFF262B40)
 
 // True AMOLED Pitch Black Palette
 val AmoledBackground = Color(0xFF000000)
 val AmoledSurface = Color(0xFF000000)
-val AmoledCard = Color(0xFF0C0C10)
-val AmoledCardBorder = Color(0xFF1E1E28)
+val AmoledCard = Color(0xFF0B0B10)
+val AmoledCardBorder = Color(0xFF1B1B26)
 
 // Brand Accents
 val NoxPrimary = Color(0xFF7C5CFC)
 val NoxPrimaryVariant = Color(0xFF6366F1)
-val NoxAccentCyan = Color(0xFF00E5FF)
-val NoxAccentPink = Color(0xFFFF4081)
+val NoxPrimaryDeep = Color(0xFF4C2FD6)
+val NoxAccentCyan = Color(0xFF22D3EE)
+val NoxAccentPink = Color(0xFFFF4D8D)
 
-// Action & State Colors (PlayStore style)
-val NoxInstallGreen = Color(0xFF00C853)
-val NoxInstallGreenHover = Color(0xFF00E676)
-val NoxUpdateBlue = Color(0xFF2979FF)
-val NoxWarning = Color(0xFFFFB300)
-val NoxError = Color(0xFFFF5252)
+// Action & State Colors
+val NoxInstallGreen = Color(0xFF10B981)
+val NoxInstallGreenHover = Color(0xFF34D399)
+val NoxUpdateBlue = Color(0xFF3B82F6)
+val NoxWarning = Color(0xFFF59E0B)
+val NoxError = Color(0xFFF43F5E)
+val NoxStar = Color(0xFFFBBF24)
 
 // Text Colors
 val TextWhite = Color(0xFFFFFFFF)
-val TextMuted = Color(0xFF9E9EB2)
-val TextDarker = Color(0xFF64667E)
+val TextMuted = Color(0xFF9A9CB4)
+val TextDarker = Color(0xFF62657E)
 
-// Clean White Light Theme Palette
-val LightBackground = Color(0xFFFFFFFF)
+// Clean Light Theme Palette (soft off-white so cards stand out)
+val LightBackground = Color(0xFFF7F8FC)
 val LightSurface = Color(0xFFFFFFFF)
-val LightCard = Color(0xFFF3F5FA)
-val LightCardElevated = Color(0xFFE9ECF5)
-val LightCardBorder = Color(0xFFDDE1EE)
-val LightTextPrimary = Color(0xFF11131E)
-val LightTextSecondary = Color(0xFF5A5E73)
-val LightTextMuted = Color(0xFF8489A0)
+val LightCard = Color(0xFFFFFFFF)
+val LightCardElevated = Color(0xFFEEF0F8)
+val LightCardBorder = Color(0xFFE3E6F0)
+val LightTextPrimary = Color(0xFF0F1120)
+val LightTextSecondary = Color(0xFF575B72)
+val LightTextMuted = Color(0xFF8A8FA8)
+
+// Fixed hero gradient (always dark, readable in every theme)
+val HeroGradientStart = Color(0xFF5B3DF5)
+val HeroGradientMid = Color(0xFF2A1F6B)
+val HeroGradientEnd = Color(0xFF0E1024)

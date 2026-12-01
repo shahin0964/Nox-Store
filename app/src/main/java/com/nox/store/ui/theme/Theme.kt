@@ -30,7 +30,14 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = TextWhite,
     surfaceVariant = NoxCard,
     onSurfaceVariant = TextMuted,
+    surfaceContainerLowest = NoxBackground,
+    surfaceContainerLow = NoxSurface,
+    surfaceContainer = NoxCard,
+    surfaceContainerHigh = NoxCardElevated,
+    surfaceContainerHighest = NoxCardElevated,
     outline = NoxCardBorder,
+    outlineVariant = NoxCardBorder,
+    tertiary = NoxAccentPink,
     error = NoxError
 )
 
@@ -47,7 +54,14 @@ private val AmoledColorScheme = darkColorScheme(
     onSurface = TextWhite,
     surfaceVariant = AmoledCard,
     onSurfaceVariant = TextMuted,
+    surfaceContainerLowest = AmoledBackground,
+    surfaceContainerLow = AmoledBackground,
+    surfaceContainer = AmoledCard,
+    surfaceContainerHigh = AmoledCard,
+    surfaceContainerHighest = AmoledCard,
     outline = AmoledCardBorder,
+    outlineVariant = AmoledCardBorder,
+    tertiary = NoxAccentPink,
     error = NoxError
 )
 
@@ -56,7 +70,7 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = TextWhite,
     primaryContainer = Color(0xFFEDE8FF),
     onPrimaryContainer = Color(0xFF28117A),
-    secondary = Color(0xFF00838F),
+    secondary = Color(0xFF0891B2),
     onSecondary = TextWhite,
     background = LightBackground,
     onBackground = LightTextPrimary,
@@ -64,14 +78,21 @@ private val LightColorScheme = lightColorScheme(
     onSurface = LightTextPrimary,
     surfaceVariant = LightCard,
     onSurfaceVariant = LightTextSecondary,
+    surfaceContainerLowest = LightSurface,
+    surfaceContainerLow = LightBackground,
+    surfaceContainer = LightCard,
+    surfaceContainerHigh = LightCardElevated,
+    surfaceContainerHighest = LightCardElevated,
     outline = LightCardBorder,
-    error = Color(0xFFD32F2F)
+    outlineVariant = LightCardBorder,
+    tertiary = Color(0xFFE11D74),
+    error = Color(0xFFE11D48)
 )
 
 @Composable
 fun NoxStoreTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -117,7 +138,7 @@ fun NoxStoreTheme(
             @Suppress("DEPRECATION")
             window.statusBarColor = colorScheme.background.toArgb()
             @Suppress("DEPRECATION")
-            window.navigationBarColor = colorScheme.background.toArgb()
+            window.navigationBarColor = colorScheme.surfaceContainerLow.toArgb()
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !isDark
                 isAppearanceLightNavigationBars = !isDark

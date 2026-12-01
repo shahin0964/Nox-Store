@@ -5,8 +5,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,13 +74,18 @@ import com.nox.store.data.repository.AppsRepository
 import com.nox.store.data.repository.DeveloperRepository
 import com.nox.store.data.repository.DownloadManager
 import com.nox.store.data.repository.SettingsRepository
+import com.nox.store.data.repository.UserPrefsRepository
+import com.nox.store.NoxStoreApp
+import com.nox.store.R
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import com.nox.store.ui.theme.NoxAccentPink
 
-enum class StoreTab(val title: String, val icon: ImageVector) {
-    HOME("Apps", Icons.Rounded.Apps),
-    UPDATES("Updates", Icons.Rounded.SystemUpdate),
-    DOWNLOADS("Downloads", Icons.Rounded.Download),
-    SETTINGS("Settings", Icons.Rounded.Settings)
+enum class StoreTab(@StringRes val titleRes: Int, val icon: ImageVector) {
+    HOME(R.string.tab_apps, Icons.Rounded.Apps),
+    UPDATES(R.string.tab_updates, Icons.Rounded.SystemUpdate),
+    DOWNLOADS(R.string.tab_downloads, Icons.Rounded.Download),
+    SETTINGS(R.string.tab_settings, Icons.Rounded.Settings)
 }
 
 @Composable
@@ -76,7 +95,8 @@ fun MainScaffold(
     settingsRepository: SettingsRepository,
     developerRepository: DeveloperRepository,
     adminRepository: AdminRepository,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userPrefsRepository: UserPrefsRepository = NoxStoreApp.instance.userPrefsRepository
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -87,6 +107,8 @@ fun MainScaffold(
     val settings by settingsRepository.settings.collectAsState()
     val storeNotice by adminRepository.storeNotice.collectAsState()
     val developerProfile by developerRepository.developerProfile.collectAsState()
+    val wishlist by userPrefsRepository.wishlist.collectAsState()
+    val recentSearches by userPrefsRepository.recentSearches.collectAsState()
 
     var currentTab by remember { mutableStateOf(StoreTab.HOME) }
     var selectedAppDetail by remember { mutableStateOf<AppItem?>(null) }
@@ -182,7 +204,11 @@ fun MainScaffold(
             .navigationBarsPadding(),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (selectedAppDetail == null && !showDeveloperStudio && !showAdminPanel) {
+            AnimatedVisibility(
+                visible = selectedAppDetail == null && !showDeveloperStudio && !showAdminPanel,
+                enter = slideInVertically(tween(250)) { it } + fadeIn(tween(250)),
+                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200))
+            ) {
                 StoreBottomNav(
                     currentTab = currentTab,
                     updatesCount = updatesCount,
@@ -196,98 +222,149 @@ fun MainScaffold(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            when {
-                showAdminPanel -> {
-                    AdminPanelScreen(
-                        adminRepository = adminRepository,
-                        appsRepository = appsRepository,
-                        ownerToken = developerProfile?.token,
-                        onBackClick = { showAdminPanel = false }
-                    )
-                }
+            val navKey = when {
+                showAdminPanel -> NavKey(level = 3, name = "admin")
+                showDeveloperStudio -> NavKey(level = 2, name = "studio")
+                selectedAppDetail != null -> NavKey(
+                    level = 1,
+                    name = "detail:${selectedAppDetail!!.packageName}",
+                    app = selectedAppDetail
+                )
+                else -> NavKey(level = 0, name = "tab:${currentTab.name}", tab = currentTab)
+            }
 
-                showDeveloperStudio -> {
-                    DeveloperStudioScreen(
-                        developerRepository = developerRepository,
-                        appsRepository = appsRepository,
-                        onBackClick = { showDeveloperStudio = false },
-                        onOpenAdminPanel = { showAdminPanel = true }
-                    )
-                }
+            AnimatedContent(
+                targetState = navKey,
+                contentKey = { it.name },
+                transitionSpec = {
+                    val transform = when {
+                        targetState.level > initialState.level ->
+                            (slideInHorizontally(tween(280)) { it / 4 } + fadeIn(tween(280))) togetherWith
+                                    fadeOut(tween(160))
+                        targetState.level < initialState.level ->
+                            fadeIn(tween(220)) togetherWith
+                                    (slideOutHorizontally(tween(260)) { it / 4 } + fadeOut(tween(220)))
+                        else -> fadeIn(tween(220)) togetherWith fadeOut(tween(140))
+                    }
+                    transform.targetContentZIndex = targetState.level.toFloat()
+                    transform
+                },
+                label = "screenTransition",
+                modifier = Modifier.fillMaxSize()
+            ) { key ->
+                when {
+                    key.level == 3 -> {
+                        AdminPanelScreen(
+                            adminRepository = adminRepository,
+                            appsRepository = appsRepository,
+                            ownerToken = developerProfile?.token,
+                            onBackClick = { showAdminPanel = false }
+                        )
+                    }
 
-                selectedAppDetail != null -> {
-                    val app = selectedAppDetail!!
-                    val currentAppInList = apps.firstOrNull {
-                        it.id == app.id || it.packageName == app.packageName
-                    } ?: app
-                    val downloadState = downloadStates[currentAppInList.packageName]
-                        ?: downloadStates[app.packageName]
-                        ?: DownloadState.Idle
+                    key.level == 2 -> {
+                        DeveloperStudioScreen(
+                            developerRepository = developerRepository,
+                            appsRepository = appsRepository,
+                            onBackClick = { showDeveloperStudio = false },
+                            onOpenAdminPanel = { showAdminPanel = true }
+                        )
+                    }
 
-                    AppDetailScreen(
-                        app = currentAppInList,
-                        downloadState = downloadState,
-                        onBackClick = { selectedAppDetail = null },
-                        onActionClick = { handleAppAction(currentAppInList) },
-                        onCancelDownload = { downloadManager.cancelDownload(currentAppInList.packageName) }
-                    )
-                }
+                    key.level == 1 && key.app != null -> {
+                        val app = key.app
+                        val currentAppInList = apps.firstOrNull {
+                            it.id == app.id || it.packageName == app.packageName
+                        } ?: app
+                        val downloadState = downloadStates[currentAppInList.packageName]
+                            ?: downloadStates[app.packageName]
+                            ?: DownloadState.Idle
 
-                currentTab == StoreTab.HOME -> {
-                    HomeScreen(
-                        apps = apps,
-                        downloadStates = downloadStates,
-                        onAppClick = { selectedAppDetail = it },
-                        onAppAction = handleAppAction,
-                        onNavigateToUpdates = { currentTab = StoreTab.UPDATES },
-                        onProfileClick = { showDeveloperStudio = true },
-                        adminNotice = storeNotice
-                    )
-                }
+                        AppDetailScreen(
+                            app = currentAppInList,
+                            downloadState = downloadState,
+                            onBackClick = { selectedAppDetail = null },
+                            onActionClick = { handleAppAction(currentAppInList) },
+                            onCancelDownload = { downloadManager.cancelDownload(currentAppInList.packageName) },
+                            isWishlisted = currentAppInList.packageName in wishlist,
+                            onToggleWishlist = { userPrefsRepository.toggleWishlist(currentAppInList.packageName) }
+                        )
+                    }
 
-                currentTab == StoreTab.UPDATES -> {
-                    UpdatesScreen(
-                        apps = apps,
-                        downloadStates = downloadStates,
-                        isRefreshing = isRefreshing,
-                        onRefresh = {
-                            appsRepository.refreshInstalledStatus()
-                            appsRepository.fetchRemoteCentralRegistry()
-                        },
-                        onAppClick = { selectedAppDetail = it },
-                        onUpdateApp = handleAppAction,
-                        onUpdateAll = {
-                            val updates = apps.filter { it.hasUpdate }
-                            updates.forEach { updateApp ->
-                                downloadManager.startDownload(
-                                    app = updateApp,
-                                    autoInstall = true,
-                                    unattended = settings.unattendedMode
-                                )
+                    key.tab == StoreTab.UPDATES -> {
+                        UpdatesScreen(
+                            apps = apps,
+                            downloadStates = downloadStates,
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                appsRepository.refreshInstalledStatus()
+                                appsRepository.fetchRemoteCentralRegistry()
+                            },
+                            onAppClick = { selectedAppDetail = it },
+                            onUpdateApp = handleAppAction,
+                            onUpdateAll = {
+                                val updates = apps.filter { it.hasUpdate }
+                                updates.forEach { updateApp ->
+                                    downloadManager.startDownload(
+                                        app = updateApp,
+                                        autoInstall = true,
+                                        unattended = settings.unattendedMode
+                                    )
+                                }
                             }
-                        }
-                    )
-                }
+                        )
+                    }
 
-                currentTab == StoreTab.DOWNLOADS -> {
-                    DownloadsScreen(
-                        apps = apps,
-                        downloadStates = downloadStates,
-                        onCancelDownload = { downloadManager.cancelDownload(it) },
-                        onRetryDownload = { handleAppAction(it) }
-                    )
-                }
+                    key.tab == StoreTab.DOWNLOADS -> {
+                        DownloadsScreen(
+                            apps = apps,
+                            downloadStates = downloadStates,
+                            onCancelDownload = { downloadManager.cancelDownload(it) },
+                            onRetryDownload = { handleAppAction(it) }
+                        )
+                    }
 
-                currentTab == StoreTab.SETTINGS -> {
-                    SettingsScreen(
-                        settings = settings,
-                        onSettingsChanged = { settingsRepository.updateSettings(it) }
-                    )
+                    key.tab == StoreTab.SETTINGS -> {
+                        SettingsScreen(
+                            settings = settings,
+                            onSettingsChanged = { settingsRepository.updateSettings(it) }
+                        )
+                    }
+
+                    else -> {
+                        HomeScreen(
+                            apps = apps,
+                            downloadStates = downloadStates,
+                            onAppClick = { selectedAppDetail = it },
+                            onAppAction = handleAppAction,
+                            onNavigateToUpdates = { currentTab = StoreTab.UPDATES },
+                            onProfileClick = { showDeveloperStudio = true },
+                            adminNotice = storeNotice,
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                appsRepository.refreshInstalledStatus()
+                                appsRepository.fetchRemoteCentralRegistry()
+                            },
+                            wishlist = wishlist,
+                            recentSearches = recentSearches,
+                            onSearchSubmitted = { userPrefsRepository.addRecentSearch(it) },
+                            onRemoveRecentSearch = { userPrefsRepository.removeRecentSearch(it) },
+                            onClearRecentSearches = { userPrefsRepository.clearRecentSearches() }
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/** Identifies which screen is visible; used to drive the screen transition animation. */
+private data class NavKey(
+    val level: Int,
+    val name: String,
+    val tab: StoreTab = StoreTab.HOME,
+    val app: AppItem? = null
+)
 
 @Composable
 fun StoreBottomNav(
@@ -298,61 +375,85 @@ fun StoreBottomNav(
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(24.dp))
-            .padding(vertical = 6.dp)
+            .background(colorScheme.surfaceContainerLow)
     ) {
+        HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.6f), thickness = 0.5.dp)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             StoreTab.values().forEach { tab ->
                 val isSelected = tab == currentTab
-                val contentColor = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant
+                val pillColor by animateColorAsState(
+                    targetValue = if (isSelected) colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(250),
+                    label = "navPill"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant,
+                    animationSpec = tween(250),
+                    label = "navContent"
+                )
+                val pillWidth by animateDpAsState(
+                    targetValue = if (isSelected) 64.dp else 40.dp,
+                    animationSpec = tween(250),
+                    label = "navPillWidth"
+                )
 
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onTabSelected(tab) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onTabSelected(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    BadgedBox(
-                        badge = {
-                            if (tab == StoreTab.UPDATES && updatesCount > 0) {
-                                Badge(
-                                    containerColor = NoxAccentPink,
-                                    contentColor = Color.White
-                                ) {
-                                    Text(
-                                        text = "$updatesCount",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                    Box(
+                        modifier = Modifier
+                            .width(pillWidth)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pillColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (tab == StoreTab.UPDATES && updatesCount > 0) {
+                                    Badge(
+                                        containerColor = NoxAccentPink,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = if (updatesCount > 99) "99+" else "$updatesCount",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = stringResource(tab.titleRes),
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.title,
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp)
-                        )
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = tab.title,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        text = stringResource(tab.titleRes),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor
                     )
                 }
