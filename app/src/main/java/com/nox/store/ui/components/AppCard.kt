@@ -49,6 +49,7 @@ import coil.compose.SubcomposeAsyncImage
 import com.nox.store.R
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
+import com.nox.store.ui.theme.NoxInstallGreen
 import com.nox.store.ui.theme.NoxStar
 
 @Composable

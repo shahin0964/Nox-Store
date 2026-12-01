@@ -39,4 +39,4 @@ jobs:
           VERCEL_PROJECT_ID: prj_BbUNkUiK8vcmBuX7aUpYIbbDPGlN
         run: |
           npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"
