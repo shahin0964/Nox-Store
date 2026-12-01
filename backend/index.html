@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nox Store — Open Android App Marketplace</title>
+  <meta name="description" content="Download Nox Store — an autonomous, open Android app marketplace with background updates, SHA-256 verification, Developer Studio, and Bangla/English support." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07080f;
+      --surface: #11131e;
+      --card: #171a29;
+      --border: #262b42;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #7c5cfc;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --pink: #ff4d8d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 0%, rgba(124, 92, 252, 0.18), transparent 45%),
+                  radial-gradient(circle at 85% 15%, rgba(34, 211, 238, 0.12), transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    header {
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 8, 15, 0.78);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      display: grid; place-items: center; font-weight: 800; color: #fff;
+    }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn-sm {
+      padding: 8px 16px; border-radius: 999px; font-weight: 600; font-size: 13px;
+      background: var(--primary); color: #fff;
+    }
+
+    /* Hero */
+    .hero { padding: 72px 0 48px; text-align: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(124, 92, 252, 0.14); border: 1px solid rgba(124, 92, 252, 0.35);
+      color: #c4b5fd; margin-bottom: 20px;
+    }
+    .hero h1 {
+      font-size: clamp(34px, 6vw, 56px); font-weight: 800; letter-spacing: -0.03em;
+      line-height: 1.1; margin-bottom: 18px;
+    }
+    .hero h1 span {
+      background: linear-gradient(90deg, #a78bfa, var(--cyan));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      max-width: 640px; margin: 0 auto 30px; font-size: 17px; color: var(--muted);
+    }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 14px 26px; border-radius: 999px; font-weight: 700; font-size: 15px;
+      background: linear-gradient(135deg, var(--primary), #5b3df5); color: #fff;
+      box-shadow: 0 12px 30px rgba(124, 92, 252, 0.35);
+      transition: transform .15s ease;
+    }
+    .btn-primary:hover { transform: translateY(-2px); }
+    .btn-secondary {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 14px 22px; border-radius: 999px; font-weight: 600; font-size: 15px;
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+    }
+    .release-meta {
+      margin-top: 14px; font-size: 13px; color: var(--muted);
+    }
+
+    /* Features */
+    .section { padding: 48px 0; }
+    .section-title { font-size: 26px; font-weight: 800; margin-bottom: 8px; }
+    .section-sub { color: var(--muted); font-size: 15px; margin-bottom: 26px; }
+    .grid-3 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;
+    }
+    .feature-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 20px;
+    }
+    .feature-icon { font-size: 24px; margin-bottom: 10px; }
+    .feature-card h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+    .feature-card p { font-size: 13.5px; color: var(--muted); }
+
+    /* Live Apps */
+    .apps-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px;
+    }
+    .app-card {
+      display: flex; align-items: center; gap: 14px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 14px;
+      transition: border-color .15s ease;
+    }
+    .app-card:hover { border-color: var(--primary); }
+    .app-icon {
+      width: 54px; height: 54px; border-radius: 14px; object-fit: cover; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #fff;
+    }
+    .app-info { flex: 1; min-width: 0; }
+    .app-name {
+      font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .badge-new {
+      font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 6px;
+      background: var(--green); color: #fff;
+    }
+    .app-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .app-dl {
+      padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(124, 92, 252, 0.16); color: #c4b5fd; flex-shrink: 0;
+    }
+    .app-dl:hover { background: var(--primary); color: #fff; }
+
+    footer {
+      margin-top: 48px; padding: 28px 0 40px; border-top: 1px solid var(--border);
+      text-align: center; color: var(--muted); font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="/" class="brand">
+        <span class="brand-badge">N</span>
+        <span>Nox Store</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#apps">Apps</a>
+        <a href="https://github.com/shahin0964/Nox-Store" target="_blank" rel="noopener">GitHub</a>
+        <a id="navDownloadBtn" href="https://github.com/shahin0964/Nox-Store/releases/latest/download/NoxStore-latest.apk" class="btn-sm">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">Open Android App Marketplace • Android 8.0+</div>
+      <h1>Your Autonomous <span>Android App Store</span></h1>
+      <p>
+        Discover, install, and auto-update indie Android apps with SHA-256 verification,
+        F-Droid-style background updates, Developer Studio, and full English &amp; বাংলা support.
+      </p>
+      <div class="cta-row">
+        <a id="heroDownloadBtn" href="https://github.com/shahin0964/Nox-Store/releases/latest/download/NoxStore-latest.apk" class="btn-primary">
+          ⬇ Download Nox Store APK
+        </a>
+        <a href="https://github.com/shahin0964/Nox-Store" target="_blank" rel="noopener" class="btn-secondary">
+          ★ View on GitHub
+        </a>
+      </div>
+      <div id="releaseMeta" class="release-meta">Loading latest release info…</div>
+    </section>
+
+    <section id="features" class="section">
+      <h2 class="section-title">Why Nox Store?</h2>
+      <p class="section-sub">Built with Jetpack Compose &amp; Material 3 for speed, clarity, and openness.</p>
+      <div class="grid-3">
+        <div class="feature-card">
+          <div class="feature-icon">⚡</div>
+          <h3>Silent Background Updates</h3>
+          <p>Uses Android's native PackageInstaller session &amp; Update Ownership on Android 12+ so installed apps stay up to date automatically.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🛡️</div>
+          <h3>SHA-256 Verified APKs</h3>
+          <p>Every downloaded APK is verified against its published SHA-256 digest before installation, with HTTP Range resume support.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🚀</div>
+          <h3>Built-in Developer Studio</h3>
+          <p>Connect your GitHub account, inspect releases &amp; README screenshots, and submit apps directly for Store Admin review.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🎨</div>
+          <h3>Dark, AMOLED &amp; Light</h3>
+          <p>Clean floating pill navigation, AMOLED pitch-black mode, optional Material You colors, and full English + বাংলা language support.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">⭐</div>
+          <h3>Ratings, Reviews &amp; Wishlist</h3>
+          <p>Rate and review apps, save favorites to your wishlist, and browse even offline with automatic catalog caching.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔔</div>
+          <h3>Live Notifications</h3>
+          <p>Get download progress bars in your notification shade plus alerts when updates, store announcements, or new apps arrive.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="apps" class="section">
+      <h2 class="section-title">Apps on Nox Store</h2>
+      <p class="section-sub">Live catalog synced directly from Nox Store Registry.</p>
+      <div id="appsGrid" class="apps-grid">
+        <div class="feature-card">Loading catalog…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Nox Store by <strong>Nox Studios (@shahin0964)</strong> • Open Source Android App Marketplace
+    </div>
+  </footer>
+
+  <script>
+    (async function () {
+      try {
+        const relRes = await fetch('https://api.github.com/repos/shahin0964/Nox-Store/releases/latest');
+        if (relRes.ok) {
+          const rel = await relRes.json();
+          const apk = (rel.assets || []).find(a => a.name && a.name.endsWith('.apk'));
+          if (apk && apk.browser_download_url) {
+            document.getElementById('heroDownloadBtn').href = apk.browser_download_url;
+            document.getElementById('navDownloadBtn').href = apk.browser_download_url;
+            const mb = (apk.size / (1024 * 1024)).toFixed(1);
+            document.getElementById('releaseMeta').textContent = `Latest: ${rel.tag_name} • ${mb} MB • Direct Universal APK`;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const appsRes = await fetch('/api/apps');
+        const data = await appsRes.json();
+        const apps = Array.isArray(data.apps) ? data.apps : [];
+        const grid = document.getElementById('appsGrid');
+        if (!apps.length) {
+          grid.innerHTML = '<div class="feature-card">No apps published yet.</div>';
+          return;
+        }
+        const fiveDays = 5 * 24 * 60 * 60 * 1000;
+        grid.innerHTML = apps.map(app => {
+          const isNew = app.publishedAt && (Date.now() - app.publishedAt) <= fiveDays;
+          const dev = (app.developer && app.developer !== 'null') ? app.developer : 'Nox Developer';
+          const initial = (app.name || 'N').charAt(0).toUpperCase();
+          const iconHtml = (app.iconUrl && !app.iconUrl.endsWith('.xml'))
+            ? `<img class="app-icon" src="${app.iconUrl}" alt="${app.name}" onerror="this.outerHTML='<div class=app-icon>${initial}</div>'" />`
+            : `<div class="app-icon">${initial}</div>`;
+          return `
+            <div class="app-card">
+              ${iconHtml}
+              <div class="app-info">
+                <div class="app-name">
+                  <span>${app.name}</span>
+                  ${isNew ? '<span class="badge-new">NEW</span>' : ''}
+                </div>
+                <div class="app-meta">${dev} • ${app.category || 'Tools'} • v${app.latestVersionName || '1.0'}</div>
+              </div>
+              <a class="app-dl" href="${app.downloadUrl}" target="_blank" rel="noopener">APK</a>
+            </div>`;
+        }).join('');
+      } catch (_) {
+        document.getElementById('appsGrid').innerHTML = '<div class="feature-card">Could not load live catalog right now.</div>';
+      }
+    })();
+  </script>
+</body>
+</html>
