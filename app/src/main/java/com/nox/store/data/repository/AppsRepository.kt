@@ -511,11 +511,14 @@ class AppsRepository(private val context: Context) {
         var summary = baseApp.summary
         var defaultBranch = "main"
 
+        val devToken = NoxStoreApp.instance.developerRepository.developerProfile.value?.token
+
         // 1. Fetch Repository Info (Stars, Repo Description, Default Branch)
         try {
             val repoReq = Request.Builder()
                 .url("https://api.github.com/repos/$repo")
                 .header("User-Agent", "NoxStore/1.0.0")
+                .apply { if (!devToken.isNullOrBlank()) header("Authorization", "Bearer $devToken") }
                 .build()
 
             client.newCall(repoReq).execute().use { response ->
