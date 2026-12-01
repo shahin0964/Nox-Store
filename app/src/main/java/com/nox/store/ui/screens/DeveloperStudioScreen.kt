@@ -684,10 +684,12 @@ fun DeveloperStudioScreen(
                                     isFeatured = false
                                 )
 
-                                appsRepository.publishApp(newApp, dev?.token)
+                                val publishRes = appsRepository.publishApp(newApp, dev?.token)
                                 isPublishing = false
                                 showPublishSheet = false
-                                publishSuccessMsg = "🎉 ${newApp.name} successfully published to Nox Store!"
+                                publishSuccessMsg = publishRes.getOrElse { err ->
+                                    "⚠️ ${err.message ?: "Submission failed"}"
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center

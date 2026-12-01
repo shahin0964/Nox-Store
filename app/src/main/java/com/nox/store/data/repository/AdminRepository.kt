@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
 import android.util.Log
+import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DeveloperBadgeData
 import com.nox.store.data.model.StoreNotice
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -32,6 +34,9 @@ class AdminRepository(private val context: Context) {
 
     private val _badgesMap = MutableStateFlow<Map<String, DeveloperBadgeData>>(loadBadges())
     val badgesMap: StateFlow<Map<String, DeveloperBadgeData>> = _badgesMap.asStateFlow()
+
+    private val _pendingApps = MutableStateFlow<List<AppItem>>(emptyList())
+    val pendingApps: StateFlow<List<AppItem>> = _pendingApps.asStateFlow()
 
     fun isOwner(username: String?): Boolean {
         if (username.isNullOrBlank()) return false
@@ -91,6 +96,14 @@ class AdminRepository(private val context: Context) {
 
     suspend fun publishNoticeToGitHub(notice: StoreNotice?, token: String?): Result<Boolean> = withContext(Dispatchers.IO) {
         setStoreNotice(notice)
+
+        // Prefer Vercel Backend API if configured (works with either owner OAuth token or Admin Secret)
+        if (StoreBackendConfig.isConfigured(context)) {
+            val res = publishNoticeToVercel(notice, token)
+            if (res.isSuccess) return@withContext res
+            if (token.isNullOrBlank()) return@withContext res
+        }
+
         if (token.isNullOrBlank()) {
             return@withContext Result.success(false) // Saved locally only
         }
@@ -157,6 +170,152 @@ class AdminRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed publishing notice to GitHub", e)
+            Result.failure(e)
+        }
+    }
+
+    private fun buildAdminRequestBuilder(url: String, ownerToken: String?): Request.Builder {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", "NoxStore/1.0.0")
+        if (!ownerToken.isNullOrBlank()) {
+            builder.header("Authorization", "Bearer $ownerToken")
+        }
+        val secret = StoreBackendConfig.getAdminSecret(context)
+        if (secret.isNotBlank()) {
+            builder.header("x-admin-secret", secret)
+        }
+        return builder
+    }
+
+    private fun publishNoticeToVercel(notice: StoreNotice?, ownerToken: String?): Result<Boolean> {
+        return try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                if (notice == null || notice.message.isBlank()) {
+                    put("clear", true)
+                    put("message", "")
+                } else {
+                    put("title", notice.title.trim().ifBlank { "STORE ANNOUNCEMENT" })
+                    put("message", notice.message.trim())
+                    put("type", notice.type.trim().ifBlank { "INFO" })
+                }
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/notice", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { res ->
+                if (res.isSuccessful) {
+                    Result.success(true)
+                } else {
+                    val errText = res.body?.string().orEmpty()
+                    Result.failure(Exception("Vercel admin notice error (${res.code}): $errText"))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchPendingApps(ownerToken: String?): Result<List<AppItem>> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured yet."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/pending", ownerToken).build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val json = JSONObject(body)
+                val arr = json.optJSONArray("apps") ?: JSONArray()
+                val list = mutableListOf<AppItem>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val screenshots = mutableListOf<String>()
+                    val ssArr = obj.optJSONArray("screenshots")
+                    if (ssArr != null) {
+                        for (j in 0 until ssArr.length()) {
+                            ssArr.optString(j).takeIf { it.isNotBlank() }?.let { screenshots.add(it) }
+                        }
+                    }
+                    val changelog = mutableListOf<String>()
+                    val clArr = obj.optJSONArray("changelog")
+                    if (clArr != null) {
+                        for (j in 0 until clArr.length()) {
+                            clArr.optString(j).takeIf { it.isNotBlank() }?.let { changelog.add(it) }
+                        }
+                    }
+                    list.add(
+                        AppItem(
+                            id = obj.optString("id", obj.optString("packageName")),
+                            packageName = obj.optString("packageName"),
+                            name = obj.optString("name", "Unknown App"),
+                            developer = obj.optString("developer", "Developer"),
+                            developerEmail = obj.optString("developerEmail", ""),
+                            developerWebsite = obj.optString("developerWebsite", ""),
+                            developerLocation = obj.optString("developerLocation", ""),
+                            developerBio = obj.optString("developerBio", ""),
+                            category = obj.optString("category", "Tools"),
+                            summary = obj.optString("summary", ""),
+                            description = obj.optString("description", ""),
+                            iconUrl = obj.optString("iconUrl", ""),
+                            bannerUrl = obj.optString("bannerUrl", ""),
+                            screenshots = screenshots,
+                            latestVersionCode = obj.optInt("latestVersionCode", 1),
+                            latestVersionName = obj.optString("latestVersionName", "1.0.0"),
+                            downloadUrl = obj.optString("downloadUrl", ""),
+                            sizeBytes = obj.optLong("sizeBytes", 0L),
+                            githubRepo = obj.optString("githubRepo", ""),
+                            changelog = changelog,
+                            minSdk = obj.optInt("minSdk", 26),
+                            targetSdk = obj.optInt("targetSdk", 35),
+                            sha256 = obj.optString("sha256", "")
+                        )
+                    )
+                }
+                _pendingApps.value = list
+                Result.success(list)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to fetch pending apps", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun decidePendingApp(
+        packageName: String,
+        approve: Boolean,
+        ownerToken: String?
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                put("packageName", packageName)
+                put("action", if (approve) "approve" else "reject")
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/decision", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                _pendingApps.value = _pendingApps.value.filterNot { it.packageName == packageName }
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed deciding pending app", e)
             Result.failure(e)
         }
     }

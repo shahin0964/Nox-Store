@@ -1,0 +1,82 @@
+const { handleCors, readRepoJson, writeRepoJson } = require('./_lib/github');
+
+module.exports = async function handler(req, res) {
+  if (handleCors(req, res)) return;
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const packageName = String(body.packageName || '').trim();
+    const name = String(body.name || '').trim();
+    const downloadUrl = String(body.downloadUrl || '').trim();
+
+    if (!packageName || !name || !downloadUrl) {
+      return res.status(400).json({ error: 'packageName, name, and downloadUrl are required' });
+    }
+
+    const submission = {
+      id: String(body.id || packageName.replace(/\./g, '_')),
+      packageName,
+      name,
+      developer: String(body.developer || body.submittedBy || 'Nox Developer').trim(),
+      developerEmail: String(body.developerEmail || '').trim(),
+      developerWebsite: String(body.developerWebsite || '').trim(),
+      developerLocation: String(body.developerLocation || '').trim(),
+      developerBio: String(body.developerBio || '').trim(),
+      category: String(body.category || 'Tools').trim(),
+      summary: String(body.summary || '').trim(),
+      description: String(body.description || body.summary || '').trim(),
+      iconUrl: String(body.iconUrl || '').trim(),
+      bannerUrl: String(body.bannerUrl || '').trim(),
+      screenshots: Array.isArray(body.screenshots) ? body.screenshots : [],
+      latestVersionCode: Number(body.latestVersionCode || 1),
+      latestVersionName: String(body.latestVersionName || '1.0.0').trim(),
+      downloadUrl,
+      sizeBytes: Number(body.sizeBytes || 0),
+      githubRepo: String(body.githubRepo || '').trim(),
+      changelog: Array.isArray(body.changelog) ? body.changelog : ['Submitted via Nox Developer Studio'],
+      minSdk: Number(body.minSdk || 26),
+      targetSdk: Number(body.targetSdk || 35),
+      isFeatured: false,
+      isSelfApp: false,
+      sha256: String(body.sha256 || '').trim().toLowerCase(),
+      submittedBy: String(body.submittedBy || body.developer || '').trim(),
+      submittedAt: Date.now(),
+      status: 'pending',
+    };
+
+    const { data: pendingDoc, sha } = await readRepoJson('pending_apps.json', {
+      version: 1,
+      lastUpdated: String(Date.now()),
+      apps: [],
+    });
+
+    const apps = Array.isArray(pendingDoc.apps) ? pendingDoc.apps : [];
+    const filtered = apps.filter((a) => a.packageName !== packageName);
+    filtered.unshift(submission);
+
+    const updated = {
+      version: 1,
+      lastUpdated: String(Date.now()),
+      apps: filtered,
+    };
+
+    await writeRepoJson(
+      'pending_apps.json',
+      updated,
+      sha,
+      `chore(registry): queue pending app ${name} (${packageName})`
+    );
+
+    return res.status(200).json({
+      ok: true,
+      status: 'pending',
+      packageName,
+      message: `${name} submitted for admin approval`,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Submission failed' });
+  }
+};

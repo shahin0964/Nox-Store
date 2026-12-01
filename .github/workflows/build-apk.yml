@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'apps.json'
+      - 'pending_apps.json'
+      - 'backend/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:

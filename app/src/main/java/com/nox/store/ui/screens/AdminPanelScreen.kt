@@ -26,7 +26,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,13 +63,16 @@ import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.StoreNotice
 import com.nox.store.data.repository.AdminRepository
 import com.nox.store.data.repository.AppsRepository
+import com.nox.store.data.repository.StoreBackendConfig
 import com.nox.store.ui.components.AppIcon
+import com.nox.store.ui.theme.NoxError
 import com.nox.store.ui.theme.NoxInstallGreen
 import com.nox.store.ui.theme.TextMuted
 import kotlinx.coroutines.launch
 
 enum class AdminTab(val title: String) {
     OVERVIEW("Overview"),
+    APPROVALS("Approvals"),
     NOTICE("Notice Banner"),
     APPS("Moderation"),
     BADGES("Dev Badges")
@@ -78,11 +87,13 @@ fun AdminPanelScreen(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val apps by appsRepository.apps.collectAsState()
     val storeNotice by adminRepository.storeNotice.collectAsState()
     val badgesMap by adminRepository.badgesMap.collectAsState()
+    val pendingApps by adminRepository.pendingApps.collectAsState()
 
     var currentTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
     var noticeTitleInput by remember(storeNotice) { mutableStateOf(storeNotice?.title ?: "STORE ANNOUNCEMENT") }
@@ -90,8 +101,32 @@ fun AdminPanelScreen(
     var noticeTypeInput by remember(storeNotice) { mutableStateOf(storeNotice?.type ?: "INFO") }
     var isPublishingNotice by remember { mutableStateOf(false) }
 
+    var isLoadingPending by remember { mutableStateOf(false) }
+    var decidingPkg by remember { mutableStateOf<String?>(null) }
+    var backendUrlInput by remember { mutableStateOf(StoreBackendConfig.getBaseUrl(context)) }
+    var adminSecretInput by remember { mutableStateOf(StoreBackendConfig.getAdminSecret(context)) }
+    var showBackendConfig by remember { mutableStateOf(!StoreBackendConfig.isConfigured(context)) }
+
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
+
+    fun refreshPending() {
+        if (!StoreBackendConfig.isConfigured(context)) return
+        scope.launch {
+            isLoadingPending = true
+            val res = adminRepository.fetchPendingApps(ownerToken)
+            isLoadingPending = false
+            res.onFailure { err ->
+                actionMessage = "Pending queue: ${err.message}"
+            }
+        }
+    }
+
+    LaunchedEffect(currentTab) {
+        if (currentTab == AdminTab.APPROVALS && StoreBackendConfig.isConfigured(context)) {
+            refreshPending()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -202,6 +237,244 @@ fun AdminPanelScreen(
                             currentNotice = storeNotice,
                             onOpenNoticeEditor = { currentTab = AdminTab.NOTICE }
                         )
+                    }
+                }
+
+                AdminTab.APPROVALS -> {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pending App Approvals (${pendingApps.size})",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface
+                                    )
+                                )
+                                Text(
+                                    text = "Review apps submitted by community developers",
+                                    fontSize = 11.sp,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row {
+                                IconButton(onClick = { showBackendConfig = !showBackendConfig }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = "Backend Settings",
+                                        tint = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { refreshPending() }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Refresh Pending",
+                                        tint = colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    if (showBackendConfig) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = "Vercel Backend Connection",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BasicInputBox(
+                                    value = backendUrlInput,
+                                    onValueChange = { backendUrlInput = it },
+                                    placeholder = "https://your-app.vercel.app"
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                BasicInputBox(
+                                    value = adminSecretInput,
+                                    onValueChange = { adminSecretInput = it },
+                                    placeholder = "Admin Secret (optional if GitHub OAuth signed in)"
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colorScheme.primary)
+                                        .clickable {
+                                            StoreBackendConfig.setBaseUrl(context, backendUrlInput)
+                                            StoreBackendConfig.setAdminSecret(context, adminSecretInput)
+                                            showBackendConfig = false
+                                            actionMessage = "Vercel backend settings saved!"
+                                            refreshPending()
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "Save & Connect",
+                                        color = colorScheme.onPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    }
+
+                    if (isLoadingPending) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = colorScheme.primary)
+                            }
+                        }
+                    } else if (pendingApps.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (StoreBackendConfig.isConfigured(context))
+                                        "No pending apps waiting for review."
+                                    else
+                                        "Tap Save & Connect above after deploying backend/ to Vercel.",
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    } else {
+                        items(pendingApps, key = { it.packageName }) { app ->
+                            val isDeciding = decidingPkg == app.packageName
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(
+                                        iconUrl = app.iconUrl,
+                                        appName = app.name,
+                                        sizeDp = 46,
+                                        packageName = app.packageName
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${app.name} (v${app.latestVersionName})",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "${app.packageName} • by ${app.developer}",
+                                            fontSize = 11.sp,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                        if (app.githubRepo.isNotBlank()) {
+                                            Text(
+                                                text = "Repo: ${app.githubRepo}",
+                                                fontSize = 10.sp,
+                                                color = colorScheme.secondary
+                                            )
+                                        }
+                                    }
+                                }
+                                if (app.summary.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = app.summary,
+                                        fontSize = 12.sp,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 2
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(NoxInstallGreen)
+                                            .clickable(enabled = !isDeciding) {
+                                                scope.launch {
+                                                    decidingPkg = app.packageName
+                                                    val res = adminRepository.decidePendingApp(app.packageName, true, ownerToken)
+                                                    decidingPkg = null
+                                                    res.onSuccess {
+                                                        actionMessage = "✅ Approved ${app.name}! Now live for everyone."
+                                                        appsRepository.fetchRemoteCentralRegistry()
+                                                    }.onFailure { err ->
+                                                        actionMessage = "Failed to approve: ${err.message}"
+                                                    }
+                                                }
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Approve", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(NoxError.copy(alpha = 0.18f))
+                                            .border(1.dp, NoxError.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                            .clickable(enabled = !isDeciding) {
+                                                scope.launch {
+                                                    decidingPkg = app.packageName
+                                                    val res = adminRepository.decidePendingApp(app.packageName, false, ownerToken)
+                                                    decidingPkg = null
+                                                    res.onSuccess {
+                                                        actionMessage = "❌ Rejected ${app.name}."
+                                                    }.onFailure { err ->
+                                                        actionMessage = "Failed to reject: ${err.message}"
+                                                    }
+                                                }
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, tint = NoxError, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Reject", color = NoxError, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
                     }
                 }
 

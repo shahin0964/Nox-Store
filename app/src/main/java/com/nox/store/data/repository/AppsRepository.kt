@@ -85,32 +85,53 @@ class AppsRepository(private val context: Context) {
         scope.launch {
             _isRefreshing.value = true
             try {
-                val request = Request.Builder()
-                    .url(registryUrl)
-                    .header("User-Agent", "NoxStore/1.0.0")
-                    .header("Cache-Control", "no-cache")
-                    .build()
+                val backendUrl = if (registryUrl == DEFAULT_REGISTRY_URL && StoreBackendConfig.isConfigured(context)) {
+                    "${StoreBackendConfig.getBaseUrl(context)}/api/apps"
+                } else {
+                    null
+                }
 
-                client.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val bodyString = response.body?.string() ?: ""
-                        parseRemoteNoticeIfPresent(bodyString)
-                        val parsed = parseAppsJson(bodyString)
-                        if (parsed.isNotEmpty()) {
-                            try {
-                                catalogCacheFile.writeText(bodyString)
-                            } catch (e: Exception) {
-                                Log.w(TAG, "Could not write catalog cache: ${e.message}")
-                            }
-                            mergeAndSyncCatalog(parsed)
-                        }
-                    }
+                val urlsToTry = listOfNotNull(backendUrl, registryUrl)
+                for (targetUrl in urlsToTry) {
+                    val fetched = fetchRegistryFromUrl(targetUrl)
+                    if (fetched) break
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Central registry fetch note: ${e.message}")
             } finally {
                 _isRefreshing.value = false
             }
+        }
+    }
+
+    private suspend fun fetchRegistryFromUrl(url: String): Boolean {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "NoxStore/1.0.0")
+                .header("Cache-Control", "no-cache")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return false
+                val bodyString = response.body?.string() ?: ""
+                parseRemoteNoticeIfPresent(bodyString)
+                val parsed = parseAppsJson(bodyString)
+                if (parsed.isNotEmpty()) {
+                    try {
+                        catalogCacheFile.writeText(bodyString)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not write catalog cache: ${e.message}")
+                    }
+                    mergeAndSyncCatalog(parsed)
+                    true
+                } else {
+                    false
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Registry fetch failed for $url: ${e.message}")
+            false
         }
     }
 
@@ -137,11 +158,13 @@ class AppsRepository(private val context: Context) {
     }
 
     /**
-     * Publish a new app to the store registry (Option A: GitHub-Powered Registry)
+     * Publish or submit an app to the central registry.
+     * - If Vercel Backend is configured, community developers submit to `/api/submit` (pending admin approval).
+     * - If the Store Owner is signed in with GitHub OAuth and Vercel isn't configured, it commits directly to `apps.json`.
      */
-    suspend fun publishApp(newApp: AppItem, devToken: String?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun publishApp(newApp: AppItem, devToken: String?): Result<String> = withContext(Dispatchers.IO) {
         try {
-            // 1. Save locally in published_apps.json
+            // 1. Save locally in published_apps.json so developer can test on their own device
             val localList = loadLocalPublishedApps().toMutableList()
             localList.removeAll { it.packageName == newApp.packageName }
             localList.add(newApp)
@@ -153,19 +176,89 @@ class AppsRepository(private val context: Context) {
             currentList.add(detectInstalledVersion(newApp))
             _apps.value = currentList
 
-            // 3. If token is provided, commit directly to GitHub-powered central registry (shahin0964/Nox-Store/apps.json)
-            if (!devToken.isNullOrBlank()) {
-                commitToGitHubRegistry(newApp, devToken)
+            // 3. Submit online via Vercel Backend (works for ALL users without owner GitHub token)
+            if (StoreBackendConfig.isConfigured(context)) {
+                val submitRes = submitToVercelBackend(newApp)
+                if (submitRes.isSuccess) {
+                    return@withContext Result.success(
+                        "${newApp.name} submitted for Admin Approval! Once approved, it will be live for all users."
+                    )
+                }
+                return@withContext submitRes
             }
 
-            true
+            // 4. Fallback: Direct commit if owner GitHub token is provided
+            if (!devToken.isNullOrBlank()) {
+                val committed = commitToGitHubRegistry(newApp, devToken)
+                if (committed) {
+                    return@withContext Result.success("${newApp.name} published live to GitHub Registry!")
+                }
+            }
+
+            Result.success("${newApp.name} saved on this device only (Vercel Backend URL not configured yet).")
         } catch (e: Exception) {
             Log.e(TAG, "Error publishing app", e)
-            false
+            Result.failure(e)
         }
     }
 
-    private fun commitToGitHubRegistry(app: AppItem, token: String) {
+    private fun appItemToJson(app: AppItem): JSONObject {
+        return JSONObject().apply {
+            put("id", app.id)
+            put("packageName", app.packageName)
+            put("name", app.name)
+            put("developer", app.developer)
+            put("developerEmail", app.developerEmail)
+            put("developerWebsite", app.developerWebsite)
+            put("developerLocation", app.developerLocation)
+            put("developerBio", app.developerBio)
+            put("category", app.category)
+            put("summary", app.summary)
+            put("description", app.description)
+            put("iconUrl", app.iconUrl)
+            put("bannerUrl", app.bannerUrl)
+            put("screenshots", JSONArray(app.screenshots))
+            put("latestVersionCode", app.latestVersionCode)
+            put("latestVersionName", app.latestVersionName)
+            put("downloadUrl", app.downloadUrl)
+            put("sizeBytes", app.sizeBytes)
+            put("githubRepo", app.githubRepo)
+            put("changelog", JSONArray(app.changelog))
+            put("minSdk", app.minSdk)
+            put("targetSdk", app.targetSdk)
+            put("isFeatured", false)
+            put("isSelfApp", false)
+            put("sha256", app.sha256)
+        }
+    }
+
+    private fun submitToVercelBackend(app: AppItem): Result<String> {
+        val url = "${StoreBackendConfig.getBaseUrl(context)}/api/submit"
+        val payload = appItemToJson(app).apply {
+            put("submittedBy", app.developer)
+        }
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "NoxStore/1.0.0")
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        return client.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (res.isSuccessful) {
+                Result.success("Submitted")
+            } else {
+                val msg = try {
+                    JSONObject(body).optString("error", "HTTP ${res.code}")
+                } catch (_: Exception) {
+                    "HTTP ${res.code}"
+                }
+                Result.failure(Exception("Online submission failed: $msg"))
+            }
+        }
+    }
+
+    private fun commitToGitHubRegistry(app: AppItem, token: String): Boolean {
         try {
             val getFileUrl = "https://api.github.com/repos/shahin0964/Nox-Store/contents/apps.json"
             val getReq = Request.Builder()
@@ -175,7 +268,7 @@ class AppsRepository(private val context: Context) {
                 .build()
 
             client.newCall(getReq).execute().use { response ->
-                if (!response.isSuccessful) return
+                if (!response.isSuccessful) return false
                 val body = response.body?.string() ?: ""
                 val fileJson = JSONObject(body)
                 val sha = fileJson.getString("sha")
@@ -185,34 +278,8 @@ class AppsRepository(private val context: Context) {
                 val registryObj = JSONObject(decodedJson)
                 val appsArray = registryObj.optJSONArray("apps") ?: JSONArray()
 
-                // Check if app already in registry array
                 var exists = false
-                val newAppJson = JSONObject().apply {
-                    put("id", app.id)
-                    put("packageName", app.packageName)
-                    put("name", app.name)
-                    put("developer", app.developer)
-                    put("developerEmail", app.developerEmail)
-                    put("developerWebsite", app.developerWebsite)
-                    put("developerLocation", app.developerLocation)
-                    put("developerBio", app.developerBio)
-                    put("category", app.category)
-                    put("summary", app.summary)
-                    put("description", app.description)
-                    put("iconUrl", app.iconUrl)
-                    put("bannerUrl", app.bannerUrl)
-                    put("screenshots", JSONArray(app.screenshots))
-                    put("latestVersionCode", app.latestVersionCode)
-                    put("latestVersionName", app.latestVersionName)
-                    put("downloadUrl", app.downloadUrl)
-                    put("sizeBytes", app.sizeBytes)
-                    put("githubRepo", app.githubRepo)
-                    put("changelog", JSONArray(app.changelog))
-                    put("minSdk", app.minSdk)
-                    put("targetSdk", app.targetSdk)
-                    put("isFeatured", false)
-                    put("isSelfApp", false)
-                }
+                val newAppJson = appItemToJson(app)
 
                 for (i in 0 until appsArray.length()) {
                     val existing = appsArray.getJSONObject(i)
@@ -245,11 +312,13 @@ class AppsRepository(private val context: Context) {
                     .put(putBody.toString().toRequestBody("application/json".toMediaType()))
                     .build()
 
-                client.newCall(putReq).execute().close()
-                Log.i(TAG, "Successfully committed ${app.name} to central GitHub registry!")
+                client.newCall(putReq).execute().use { putRes ->
+                    return putRes.isSuccessful
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "GitHub Registry commit skipped or failed", e)
+            return false
         }
     }
 
