@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -69,17 +70,13 @@ object InstallerManager {
         Log.d(TAG, "Installing APK for $realPackageName (stateKey=$packageName, size=${apkFile.length()})")
 
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                installViaPackageInstaller(
-                    context = context,
-                    apkFile = apkFile,
-                    realPackageName = realPackageName,
-                    stateKey = packageName,
-                    unattended = unattended
-                )
-            } else {
-                installViaSystemIntent(context, apkFile)
-            }
+            installViaPackageInstaller(
+                context = context,
+                apkFile = apkFile,
+                realPackageName = realPackageName,
+                stateKey = packageName,
+                unattended = unattended
+            )
         } catch (e: Exception) {
             Log.e(TAG, "PackageInstaller failed, falling back to System Intent", e)
             installViaSystemIntent(context, apkFile)
@@ -101,6 +98,7 @@ object InstallerManager {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(realPackageName)
             setSize(apkFile.length())
+            setInstallReason(PackageManager.INSTALL_REASON_USER)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setRequireUserAction(

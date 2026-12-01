@@ -83,24 +83,28 @@ class AppsRepository(private val context: Context) {
      */
     fun fetchRemoteCentralRegistry(registryUrl: String = DEFAULT_REGISTRY_URL) {
         scope.launch {
-            _isRefreshing.value = true
-            try {
-                val backendUrl = if (registryUrl == DEFAULT_REGISTRY_URL && StoreBackendConfig.isConfigured(context)) {
-                    "${StoreBackendConfig.getBaseUrl(context)}/api/apps"
-                } else {
-                    null
-                }
+            fetchRemoteCentralRegistrySync(registryUrl)
+        }
+    }
 
-                val urlsToTry = listOfNotNull(backendUrl, registryUrl)
-                for (targetUrl in urlsToTry) {
-                    val fetched = fetchRegistryFromUrl(targetUrl)
-                    if (fetched) break
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Central registry fetch note: ${e.message}")
-            } finally {
-                _isRefreshing.value = false
+    suspend fun fetchRemoteCentralRegistrySync(registryUrl: String = DEFAULT_REGISTRY_URL) = withContext(Dispatchers.IO) {
+        _isRefreshing.value = true
+        try {
+            val backendUrl = if (registryUrl == DEFAULT_REGISTRY_URL && StoreBackendConfig.isConfigured(context)) {
+                "${StoreBackendConfig.getBaseUrl(context)}/api/apps"
+            } else {
+                null
             }
+
+            val urlsToTry = listOfNotNull(backendUrl, registryUrl)
+            for (targetUrl in urlsToTry) {
+                val fetched = fetchRegistryFromUrl(targetUrl)
+                if (fetched) break
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Central registry fetch note: ${e.message}")
+        } finally {
+            _isRefreshing.value = false
         }
     }
 

@@ -39,12 +39,12 @@ class InstallStatusReceiver : BroadcastReceiver() {
                         } catch (e: Exception) {
                             Log.w(TAG, "Foreground startActivity failed, falling back to notification", e)
                             NotificationHelper.showPendingInstallConfirmation(context, packageName, confirmIntent)
+                            NoxStoreApp.instance.downloadManager.clearState(stateKey)
                         }
                     } else {
                         NotificationHelper.showPendingInstallConfirmation(context, packageName, confirmIntent)
+                        NoxStoreApp.instance.downloadManager.clearState(stateKey)
                     }
-                    // Reset installing spinner to Downloaded/Idle so user isn't stuck on "Installing..." if they cancel dialog
-                    NoxStoreApp.instance.downloadManager.clearState(stateKey)
                 }
             }
 

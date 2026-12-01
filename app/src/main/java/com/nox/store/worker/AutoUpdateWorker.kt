@@ -30,8 +30,9 @@ class AutoUpdateWorker(
             return Result.success()
         }
 
-        // Refresh installed packages and sync real releases from GitHub
+        // Refresh installed packages, pull latest store catalog (Vercel/GitHub), and sync GitHub releases
         appsRepo.refreshInstalledStatus()
+        appsRepo.fetchRemoteCentralRegistrySync()
         appsRepo.syncAllFromGitHubSync()
 
         val apps = appsRepo.apps.value
