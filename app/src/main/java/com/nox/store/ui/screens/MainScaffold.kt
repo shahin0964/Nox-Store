@@ -203,20 +203,7 @@ fun MainScaffold(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding(),
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            AnimatedVisibility(
-                visible = selectedAppDetail == null && !showDeveloperStudio && !showAdminPanel,
-                enter = slideInVertically(tween(250)) { it } + fadeIn(tween(250)),
-                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200))
-            ) {
-                StoreBottomNav(
-                    currentTab = currentTab,
-                    updatesCount = updatesCount,
-                    onTabSelected = { currentTab = it }
-                )
-            }
-        }
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Box(
             modifier = Modifier
@@ -354,6 +341,19 @@ fun MainScaffold(
                         )
                     }
                 }
+            }
+
+            AnimatedVisibility(
+                visible = selectedAppDetail == null && !showDeveloperStudio && !showAdminPanel,
+                enter = slideInVertically(tween(250)) { it } + fadeIn(tween(250)),
+                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                StoreBottomNav(
+                    currentTab = currentTab,
+                    updatesCount = updatesCount,
+                    onTabSelected = { currentTab = it }
+                )
             }
         }
     }
