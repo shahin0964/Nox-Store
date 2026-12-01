@@ -152,9 +152,11 @@ class AppsRepository(private val context: Context) {
             mergedMap[remote.packageName] = detectInstalledVersion(remote)
         }
 
-        // Add locally published apps (in case developer published locally)
+        // Add locally published apps only if not already present in the remote catalog
         for (local in loadLocalPublishedApps()) {
-            mergedMap[local.packageName] = detectInstalledVersion(local)
+            if (local.packageName !in mergedMap) {
+                mergedMap[local.packageName] = detectInstalledVersion(local)
+            }
         }
 
         _apps.value = mergedMap.values.toList()
@@ -544,6 +546,7 @@ class AppsRepository(private val context: Context) {
             val releaseReq = Request.Builder()
                 .url("https://api.github.com/repos/$repo/releases/latest")
                 .header("User-Agent", "NoxStore/1.0.0")
+                .apply { if (!devToken.isNullOrBlank()) header("Authorization", "Bearer $devToken") }
                 .build()
 
             client.newCall(releaseReq).execute().use { response ->
