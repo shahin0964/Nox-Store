@@ -48,7 +48,26 @@ data class AppItem(
         get() = installedVersionCode != null
 
     val hasUpdate: Boolean
-        get() = installedVersionCode != null && latestVersionCode > (installedVersionCode ?: 0)
+        get() {
+            val installedCode = installedVersionCode ?: return false
+            if (latestVersionCode > installedCode) return true
+            val installedName = installedVersionName ?: return false
+            return isNewerVersionName(latestVersionName, installedName)
+        }
+
+    private fun isNewerVersionName(remote: String, installed: String): Boolean {
+        val rParts = remote.trim().removePrefix("v").split(Regex("[^0-9]+")).filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull() }
+        val iParts = installed.trim().removePrefix("v").split(Regex("[^0-9]+")).filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull() }
+        if (rParts.isEmpty() || iParts.isEmpty()) return false
+        val maxLen = maxOf(rParts.size, iParts.size)
+        for (idx in 0 until maxLen) {
+            val r = rParts.getOrElse(idx) { 0 }
+            val i = iParts.getOrElse(idx) { 0 }
+            if (r > i) return true
+            if (r < i) return false
+        }
+        return false
+    }
 
     val formattedSize: String
         get() {

@@ -417,6 +417,7 @@ class AppsRepository(private val context: Context) {
                     Log.w(TAG, "Error syncing $repo: ${e.message}")
                 }
             }
+            notifyUpdatesIfNeeded()
         } catch (e: Exception) {
             Log.e(TAG, "Failed syncing from GitHub", e)
         } finally {
@@ -444,6 +445,12 @@ class AppsRepository(private val context: Context) {
         }
 
         // 2. Notify when updates are detected (avoid duplicate spam for same versions)
+        notifyUpdatesIfNeeded()
+    }
+
+    private fun notifyUpdatesIfNeeded() {
+        if (!NoxStoreApp.instance.settingsRepository.settings.value.notifyOnUpdate) return
+        val notifPrefs = context.getSharedPreferences("nox_store_notif", Context.MODE_PRIVATE)
         val updates = _apps.value.filter { it.hasUpdate }
         if (updates.isNotEmpty()) {
             val updateSig = updates.sortedBy { it.packageName }
