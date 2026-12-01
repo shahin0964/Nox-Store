@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,27 +102,27 @@ fun AdminPanelScreen(
 
     var isLoadingPending by remember { mutableStateOf(false) }
     var decidingPkg by remember { mutableStateOf<String?>(null) }
-    var backendUrlInput by remember { mutableStateOf(StoreBackendConfig.getBaseUrl(context)) }
-    var adminSecretInput by remember { mutableStateOf(StoreBackendConfig.getAdminSecret(context)) }
-    var showBackendConfig by remember { mutableStateOf(!StoreBackendConfig.isConfigured(context)) }
 
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshPending() {
-        if (!StoreBackendConfig.isConfigured(context)) return
+        if (isLoadingPending) return
         scope.launch {
             isLoadingPending = true
-            val res = adminRepository.fetchPendingApps(ownerToken)
-            isLoadingPending = false
-            res.onFailure { err ->
-                actionMessage = "Pending queue: ${err.message}"
+            try {
+                val res = adminRepository.fetchPendingApps(ownerToken)
+                res.onFailure { err ->
+                    actionMessage = "Pending queue: ${err.message}"
+                }
+            } finally {
+                isLoadingPending = false
             }
         }
     }
 
     LaunchedEffect(currentTab) {
-        if (currentTab == AdminTab.APPROVALS && StoreBackendConfig.isConfigured(context)) {
+        if (currentTab == AdminTab.APPROVALS) {
             refreshPending()
         }
     }
@@ -261,78 +260,15 @@ fun AdminPanelScreen(
                                     color = colorScheme.onSurfaceVariant
                                 )
                             }
-                            Row {
-                                IconButton(onClick = { showBackendConfig = !showBackendConfig }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Settings,
-                                        contentDescription = "Backend Settings",
-                                        tint = colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { refreshPending() }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Refresh Pending",
-                                        tint = colorScheme.primary
-                                    )
-                                }
+                            IconButton(onClick = { refreshPending() }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh Pending",
+                                    tint = colorScheme.primary
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                    }
-
-                    if (showBackendConfig) {
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(colorScheme.surfaceVariant)
-                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
-                                    .padding(14.dp)
-                            ) {
-                                Text(
-                                    text = "Vercel Backend Connection",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                BasicInputBox(
-                                    value = backendUrlInput,
-                                    onValueChange = { backendUrlInput = it },
-                                    placeholder = "https://your-app.vercel.app"
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                BasicInputBox(
-                                    value = adminSecretInput,
-                                    onValueChange = { adminSecretInput = it },
-                                    placeholder = "Admin Secret (optional if GitHub OAuth signed in)"
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colorScheme.primary)
-                                        .clickable {
-                                            StoreBackendConfig.setBaseUrl(context, backendUrlInput)
-                                            StoreBackendConfig.setAdminSecret(context, adminSecretInput)
-                                            showBackendConfig = false
-                                            actionMessage = "Vercel backend settings saved!"
-                                            refreshPending()
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = "Save & Connect",
-                                        color = colorScheme.onPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                        }
                     }
 
                     if (isLoadingPending) {
@@ -357,10 +293,7 @@ fun AdminPanelScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (StoreBackendConfig.isConfigured(context))
-                                        "No pending apps waiting for review."
-                                    else
-                                        "Tap Save & Connect above after deploying backend/ to Vercel.",
+                                    text = "No pending apps waiting for review.",
                                     color = colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp
                                 )

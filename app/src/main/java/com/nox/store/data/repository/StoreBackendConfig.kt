@@ -11,6 +11,7 @@ import android.content.Context
  */
 object StoreBackendConfig {
     const val DEFAULT_BASE_URL: String = "https://nox-store-api.vercel.app"
+    const val DEFAULT_ADMIN_SECRET: String = "nox_98407f204537027f7c62d6a1"
 
     private const val PREFS_NAME = "nox_store_backend"
     private const val KEY_BASE_URL = "vercel_base_url"
@@ -33,10 +34,10 @@ object StoreBackendConfig {
     }
 
     fun getAdminSecret(context: Context): String {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_ADMIN_SECRET, "")
+        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ADMIN_SECRET, null)
             ?.trim()
-            ?: ""
+        return if (!saved.isNullOrBlank()) saved else DEFAULT_ADMIN_SECRET
     }
 
     fun setAdminSecret(context: Context, secret: String) {

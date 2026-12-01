@@ -18,9 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -374,24 +375,34 @@ fun StoreBottomNav(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val pillShape = RoundedCornerShape(32.dp)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(colorScheme.surfaceContainerLow)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.6f), thickness = 0.5.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 12.dp),
+                .shadow(
+                    elevation = 14.dp,
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = 0.35f),
+                    spotColor = Color.Black.copy(alpha = 0.35f)
+                )
+                .clip(pillShape)
+                .background(colorScheme.surfaceContainerHigh)
+                .border(1.dp, colorScheme.outline.copy(alpha = 0.55f), pillShape)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             StoreTab.values().forEach { tab ->
                 val isSelected = tab == currentTab
                 val pillColor by animateColorAsState(
-                    targetValue = if (isSelected) colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    targetValue = if (isSelected) colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
                     animationSpec = tween(250),
                     label = "navPill"
                 )
@@ -401,7 +412,7 @@ fun StoreBottomNav(
                     label = "navContent"
                 )
                 val pillWidth by animateDpAsState(
-                    targetValue = if (isSelected) 64.dp else 40.dp,
+                    targetValue = if (isSelected) 58.dp else 38.dp,
                     animationSpec = tween(250),
                     label = "navPillWidth"
                 )
@@ -409,17 +420,19 @@ fun StoreBottomNav(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onTabSelected(tab) },
+                        ) { onTabSelected(tab) }
+                        .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
                             .width(pillWidth)
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(15.dp))
                             .background(pillColor),
                         contentAlignment = Alignment.Center
                     ) {
@@ -443,16 +456,18 @@ fun StoreBottomNav(
                                 imageVector = tab.icon,
                                 contentDescription = stringResource(tab.titleRes),
                                 tint = contentColor,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
 
                     Text(
                         text = stringResource(tab.titleRes),
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor
                     )

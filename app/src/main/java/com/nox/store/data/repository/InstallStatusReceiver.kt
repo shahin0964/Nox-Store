@@ -63,6 +63,26 @@ class InstallStatusReceiver : BroadcastReceiver() {
                 NoxStoreApp.instance.downloadManager.clearState(stateKey)
             }
 
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> {
+                val blockedMsg = "Blocked by Play Protect or device security. Review Play Protect settings to allow."
+                Log.w(TAG, "Installation blocked for $packageName: $message")
+                NotificationHelper.showInstallFailure(context, packageName, blockedMsg)
+                NoxStoreApp.instance.downloadManager.setFailed(stateKey, blockedMsg)
+            }
+
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                val conflictMsg = "Signature mismatch: uninstall the existing version first, then install."
+                Log.w(TAG, "Installation conflict for $packageName: $message")
+                NotificationHelper.showInstallFailure(context, packageName, conflictMsg)
+                NoxStoreApp.instance.downloadManager.setFailed(stateKey, conflictMsg)
+            }
+
+            PackageInstaller.STATUS_FAILURE_STORAGE -> {
+                val storageMsg = "Not enough storage space to install this app."
+                NotificationHelper.showInstallFailure(context, packageName, storageMsg)
+                NoxStoreApp.instance.downloadManager.setFailed(stateKey, storageMsg)
+            }
+
             else -> {
                 Log.e(TAG, "Installation failed for $packageName: $message (code: $status)")
                 NotificationHelper.showInstallFailure(context, packageName, message ?: "Install failed (code $status)")
