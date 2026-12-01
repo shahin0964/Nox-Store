@@ -223,8 +223,8 @@ fun HomeScreen(
                     item {
                         SectionHeader(title = stringResource(R.string.home_recommended))
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(recommendedApps) { app ->
                                 AppCardGridItem(
@@ -244,8 +244,8 @@ fun HomeScreen(
                             subtitle = stringResource(R.string.home_wishlist_sub)
                         )
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(wishlistApps) { app ->
                                 AppCardGridItem(app = app, onClick = { onAppClick(app) })
@@ -263,7 +263,10 @@ fun HomeScreen(
                 }
                 val chartRows = topCharts.withIndex().toList().chunked(if (isWide) 2 else 1)
                 items(chartRows) { row ->
-                    Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         row.forEach { (index, app) ->
                             val state = downloadStates[app.packageName] ?: DownloadState.Idle
                             AppCardRow(
@@ -298,7 +301,10 @@ fun HomeScreen(
                     }
                 } else {
                     items(filteredApps.chunked(if (isWide) 2 else 1)) { row ->
-                        Row(modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             row.forEach { app ->
                                 val state = downloadStates[app.packageName] ?: DownloadState.Idle
                                 AppCardRow(

@@ -151,6 +151,8 @@ fun AppCardRow(
     val interaction = remember { MutableInteractionSource() }
     val scale = rememberPressScale(interaction, 0.98f)
 
+    val cardShape = RoundedCornerShape(24.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -158,13 +160,15 @@ fun AppCardRow(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
+            .background(colorScheme.surfaceContainerLow)
+            .border(1.dp, colorScheme.outline.copy(alpha = 0.5f), cardShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rank != null) {
@@ -421,20 +425,24 @@ fun AppCardGridItem(
     val interaction = remember { MutableInteractionSource() }
     val scale = rememberPressScale(interaction, 0.95f)
 
+    val cardShape = RoundedCornerShape(24.dp)
+
     Column(
         modifier = modifier
-            .width(104.dp)
+            .width(116.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
+            .background(colorScheme.surfaceContainerLow)
+            .border(1.dp, colorScheme.outline.copy(alpha = 0.5f), cardShape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(10.dp)
     ) {
         AppIcon(iconUrl = app.iconUrl, appName = app.name, sizeDp = 96, packageName = app.packageName)
 
