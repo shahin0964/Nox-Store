@@ -10,7 +10,7 @@ import android.content.Context
  * Admin Panel -> Approvals -> Backend Settings for testing.
  */
 object StoreBackendConfig {
-    const val DEFAULT_BASE_URL: String = ""
+    const val DEFAULT_BASE_URL: String = "https://nox-store-api.vercel.app"
 
     private const val PREFS_NAME = "nox_store_backend"
     private const val KEY_BASE_URL = "vercel_base_url"
