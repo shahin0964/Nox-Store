@@ -106,7 +106,7 @@ fun AppIcon(
 
     val modelToLoad: Any? = remember(iconUrl, isSelf) {
         when {
-            isSelf -> R.mipmap.ic_launcher
+            isSelf -> R.drawable.nox_store_logo
             iconUrl.isNotBlank() && !iconUrl.endsWith(".xml") -> iconUrl
             else -> null
         }

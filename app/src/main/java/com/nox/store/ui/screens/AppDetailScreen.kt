@@ -43,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +70,10 @@ import com.nox.store.NoxStoreApp
 import com.nox.store.ui.components.AppIcon
 import com.nox.store.ui.components.ReviewsSection
 import com.nox.store.ui.theme.NoxAccentPink
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 
 @Composable
 fun AppDetailScreen(
@@ -84,6 +90,15 @@ fun AppDetailScreen(
     val colorScheme = MaterialTheme.colorScheme
     var selectedScreenshotUrl by remember { mutableStateOf<String?>(null) }
     var supportExpanded by remember { mutableStateOf(true) }
+    var readmeAboutText by remember(app.packageName, app.githubRepo) { mutableStateOf<String?>(null) }
+    var aboutExpanded by remember(app.packageName) { mutableStateOf(false) }
+
+    LaunchedEffect(app.githubRepo) {
+        val repo = app.githubRepo?.trim().orEmpty()
+        if (repo.isNotBlank()) {
+            readmeAboutText = fetchFormattedReadme(repo)
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -662,21 +677,38 @@ fun AppDetailScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val aboutContent = readmeAboutText?.takeIf { it.isNotBlank() }
+                    ?: app.description.ifBlank { app.summary }
+
                 Text(
-                    text = app.description.ifBlank { app.summary },
+                    text = aboutContent,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = colorScheme.onSurfaceVariant,
-                        lineHeight = 20.sp
-                    )
+                        lineHeight = 21.sp
+                    ),
+                    maxLines = if (aboutExpanded) Int.MAX_VALUE else 7,
+                    overflow = TextOverflow.Ellipsis
                 )
+
+                if (aboutContent.length > 220 || aboutContent.lines().size > 7) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (aboutExpanded) "Show less" else "Read more",
+                        color = colorScheme.primary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { aboutExpanded = !aboutExpanded }
+                            .padding(vertical = 4.dp)
+                    )
+                }
             }
         }
 
         // Play Store Style App Support / Developer Contact Section
         item {
-            val effectiveWebsite = app.developerWebsite.ifBlank {
-                if (!app.githubRepo.isNullOrBlank()) "https://github.com/${app.githubRepo}" else ""
-            }
+            val effectiveWebsite = app.developerWebsite.trim()
             val hasSupportInfo = app.developerEmail.isNotBlank() ||
                 effectiveWebsite.isNotBlank() ||
                 app.developerLocation.isNotBlank() ||
@@ -915,4 +947,72 @@ private fun SpecRow(label: String, value: String) {
             color = colorScheme.onSurface
         )
     }
+}
+
+private suspend fun fetchFormattedReadme(repoFullName: String): String? = withContext(Dispatchers.IO) {
+    val branches = listOf("main", "master")
+    for (branch in branches) {
+        try {
+            val url = URL("https://raw.githubusercontent.com/$repoFullName/$branch/README.md")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("User-Agent", "NoxStore/1.0.0")
+            }
+            if (conn.responseCode == 200) {
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val formatted = formatReadmeForStore(raw)
+                if (formatted.isNotBlank()) return@withContext formatted
+            }
+            conn.disconnect()
+        } catch (_: Exception) {
+        }
+    }
+    null
+}
+
+private fun formatReadmeForStore(raw: String): String {
+    val lines = raw
+        .replace(Regex("<[^>]+>"), "")
+        .replace(Regex("\\[!\\[[^\\]]*\\]\\([^)]*\\)\\]\\([^)]*\\)"), "")
+        .replace(Regex("!\\[[^\\]]*\\]\\([^)]*\\)"), "")
+        .replace(Regex("\\[([^\\]]+)\\]\\([^)]+\\)"), "$1")
+        .replace(Regex("```[a-zA-Z0-9_-]*"), "")
+        .replace("```", "")
+        .replace("**", "")
+        .replace("`", "")
+        .lines()
+
+    val cleaned = mutableListOf<String>()
+    var blankRun = 0
+    for (line in lines) {
+        val t = line.trim()
+        if (t.matches(Regex("^[-*_]{3,}$"))) continue
+        if (t.startsWith("|") && t.endsWith("|")) {
+            if (t.contains("---")) continue
+            val cells = t.trim('|').split('|').map { it.trim() }.filter { it.isNotBlank() }
+            if (cells.isNotEmpty()) {
+                cleaned.add("• ${cells.joinToString(" — ")}")
+                blankRun = 0
+            }
+            continue
+        }
+        if (t.isBlank()) {
+            if (cleaned.isNotEmpty() && blankRun == 0) {
+                cleaned.add("")
+                blankRun = 1
+            }
+            continue
+        }
+        blankRun = 0
+        val normalized = when {
+            t.startsWith("#") -> t.trimStart('#').trim()
+            t.startsWith("- ") || t.startsWith("* ") -> "• ${t.drop(2).trim()}"
+            else -> t
+        }
+        if (normalized.isNotBlank()) cleaned.add(normalized)
+    }
+
+    return cleaned.joinToString("\n").trim().take(3500)
 }

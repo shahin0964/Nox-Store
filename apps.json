@@ -14,7 +14,12 @@
       "description": "Nox Store is an open application marketplace featuring automated background updates and direct GitHub releases publishing.",
       "iconUrl": "https:\/\/raw.githubusercontent.com\/shahin0964\/Nox-Store\/main\/app\/src\/main\/res\/drawable\/ic_launcher_foreground.xml",
       "bannerUrl": "https:\/\/images.unsplash.com\/photo-1618005182384-a83a8bd57fbe?w=800&q=80",
-      "screenshots": [],
+      "screenshots": [
+        "https:\/\/raw.githubusercontent.com\/shahin0964\/Nox-Store\/main\/screenshots\/home.jpg",
+        "https:\/\/raw.githubusercontent.com\/shahin0964\/Nox-Store\/main\/screenshots\/updates.jpg",
+        "https:\/\/raw.githubusercontent.com\/shahin0964\/Nox-Store\/main\/screenshots\/downloads.jpg",
+        "https:\/\/raw.githubusercontent.com\/shahin0964\/Nox-Store\/main\/screenshots\/settings.jpg"
+      ],
       "latestVersionCode": 4,
       "latestVersionName": "1.0.4",
       "downloadUrl": "https:\/\/github.com\/shahin0964\/Nox-Store\/releases\/download\/v1.0.4\/NoxStore-latest.apk",
