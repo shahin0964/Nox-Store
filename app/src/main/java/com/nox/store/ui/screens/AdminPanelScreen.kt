@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nox.store.data.model.AppItem
+import com.nox.store.data.model.RegisteredDeveloper
 import com.nox.store.data.model.StoreNotice
 import com.nox.store.data.repository.AdminRepository
 import com.nox.store.data.repository.AppsRepository
@@ -74,7 +75,7 @@ enum class AdminTab(val title: String) {
     APPROVALS("Approvals"),
     NOTICE("Notice Banner"),
     APPS("Moderation"),
-    BADGES("Dev Badges")
+    BADGES("Developers")
 }
 
 @Composable
@@ -93,6 +94,7 @@ fun AdminPanelScreen(
     val storeNotice by adminRepository.storeNotice.collectAsState()
     val badgesMap by adminRepository.badgesMap.collectAsState()
     val pendingApps by adminRepository.pendingApps.collectAsState()
+    val registeredDevelopers by adminRepository.registeredDevelopers.collectAsState()
 
     var currentTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
     var noticeTitleInput by remember(storeNotice) { mutableStateOf(storeNotice?.title ?: "STORE ANNOUNCEMENT") }
@@ -102,6 +104,8 @@ fun AdminPanelScreen(
 
     var isLoadingPending by remember { mutableStateOf(false) }
     var decidingPkg by remember { mutableStateOf<String?>(null) }
+    var isLoadingDevs by remember { mutableStateOf(false) }
+    var updatingDev by remember { mutableStateOf<String?>(null) }
 
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -121,9 +125,26 @@ fun AdminPanelScreen(
         }
     }
 
+    fun refreshDevelopers() {
+        if (isLoadingDevs) return
+        scope.launch {
+            isLoadingDevs = true
+            try {
+                val res = adminRepository.fetchRegisteredDevelopers(ownerToken)
+                res.onFailure { err ->
+                    actionMessage = "Developers: ${err.message}"
+                }
+            } finally {
+                isLoadingDevs = false
+            }
+        }
+    }
+
     LaunchedEffect(currentTab) {
         if (currentTab == AdminTab.APPROVALS) {
             refreshPending()
+        } else if (currentTab == AdminTab.BADGES) {
+            refreshDevelopers()
         }
     }
 
@@ -483,11 +504,26 @@ fun AdminPanelScreen(
                         AdminAppRow(
                             app = app,
                             onToggleFeatured = {
-                                val updated = app.copy(isFeatured = !app.isFeatured)
-                                actionMessage = if (updated.isFeatured) "⭐ ${app.name} set as Hero Featured!" else "Unfeatured ${app.name}"
+                                scope.launch {
+                                    val res = adminRepository.manageLiveApp(app.packageName, "toggle_featured", ownerToken)
+                                    res.onSuccess {
+                                        actionMessage = if (!app.isFeatured) "⭐ ${app.name} set as Featured live!" else "Unfeatured ${app.name} live"
+                                        appsRepository.fetchRemoteCentralRegistry()
+                                    }.onFailure { err ->
+                                        actionMessage = "Moderation error: ${err.message}"
+                                    }
+                                }
                             },
                             onRemoveApp = {
-                                actionMessage = "🗑️ ${app.name} delisted from active catalog"
+                                scope.launch {
+                                    val res = adminRepository.manageLiveApp(app.packageName, "remove", ownerToken)
+                                    res.onSuccess {
+                                        actionMessage = "🗑️ ${app.name} delisted live from Nox Store"
+                                        appsRepository.fetchRemoteCentralRegistry()
+                                    }.onFailure { err ->
+                                        actionMessage = "Remove error: ${err.message}"
+                                    }
+                                }
                             }
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -497,20 +533,34 @@ fun AdminPanelScreen(
                 AdminTab.BADGES -> {
                     item {
                         Column {
-                            Text(
-                                text = "Developer Verification & Level Badges",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.onSurface
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Reward creators with blue verified badges and level ranks",
-                                fontSize = 11.sp,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Developer Accounts (${registeredDevelopers.size})",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.onSurface
+                                        )
+                                    )
+                                    Text(
+                                        text = "Verify, set rank, grant auto-approve, or suspend accounts",
+                                        fontSize = 11.sp,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { refreshDevelopers() }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Refresh Developers",
+                                        tint = colorScheme.primary
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Row(
                                 modifier = Modifier
@@ -534,7 +584,7 @@ fun AdminPanelScreen(
                                     decorationBox = { innerTextField ->
                                         if (newDevInput.isEmpty()) {
                                             Text(
-                                                text = "Enter GitHub username to verify...",
+                                                text = "Add / verify GitHub username...",
                                                 color = colorScheme.onSurfaceVariant,
                                                 fontSize = 13.sp
                                             )
@@ -550,9 +600,23 @@ fun AdminPanelScreen(
                                         .clickable {
                                             val trimmed = newDevInput.trim().removePrefix("@")
                                             if (trimmed.isNotBlank()) {
-                                                adminRepository.setDeveloperBadge(trimmed, isVerified = true, level = "Pro Dev")
-                                                actionMessage = "Verified developer @$trimmed (Pro Dev)"
-                                                newDevInput = ""
+                                                scope.launch {
+                                                    val res = adminRepository.updateDeveloperControl(
+                                                        username = trimmed,
+                                                        isVerified = true,
+                                                        badgeLevel = "Verified Partner",
+                                                        isBanned = false,
+                                                        isTrusted = false,
+                                                        ownerToken = ownerToken
+                                                    )
+                                                    res.onSuccess {
+                                                        actionMessage = "Verified developer @$trimmed"
+                                                        newDevInput = ""
+                                                        refreshDevelopers()
+                                                    }.onFailure { err ->
+                                                        actionMessage = "Error: ${err.message}"
+                                                    }
+                                                }
                                             }
                                         }
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -570,21 +634,74 @@ fun AdminPanelScreen(
                         }
                     }
 
-                    val devUsernames = (listOf(AdminRepository.OWNER_USERNAME) + badgesMap.keys + apps.mapNotNull { it.githubRepo?.split("/")?.firstOrNull() })
-                        .distinct()
-
-                    items(devUsernames) { username ->
-                        val badge = adminRepository.getDeveloperBadge(username)
-                        AdminDevBadgeCard(
-                            username = username,
-                            badge = badge,
-                            isOwner = adminRepository.isOwner(username),
-                            onBadgeUpdate = { isVerified, level ->
-                                adminRepository.setDeveloperBadge(username, isVerified, level)
-                                actionMessage = "Updated badge for @$username ($level, Verified: $isVerified)"
+                    if (isLoadingDevs) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = colorScheme.primary)
                             }
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    } else {
+                        val mergedDevs = buildList {
+                            val seen = mutableSetOf<String>()
+                            registeredDevelopers.forEach { dev ->
+                                if (seen.add(dev.username.lowercase())) add(dev)
+                            }
+                            val fallbackNames = (listOf(AdminRepository.OWNER_USERNAME) +
+                                badgesMap.keys +
+                                apps.mapNotNull { it.githubRepo?.split("/")?.firstOrNull() })
+                            fallbackNames.forEach { uname ->
+                                if (uname.isNotBlank() && seen.add(uname.lowercase())) {
+                                    val b = adminRepository.getDeveloperBadge(uname)
+                                    add(
+                                        RegisteredDeveloper(
+                                            username = uname,
+                                            displayName = uname,
+                                            isVerified = b.isVerified,
+                                            badgeLevel = b.level
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        items(mergedDevs, key = { it.username.lowercase() }) { dev ->
+                            val isOwner = adminRepository.isOwner(dev.username)
+                            val appCount = apps.count {
+                                it.githubRepo?.split("/")?.firstOrNull()?.equals(dev.username, ignoreCase = true) == true
+                            }
+                            AdminDeveloperControlCard(
+                                dev = dev,
+                                appCount = appCount,
+                                isOwner = isOwner,
+                                isUpdating = updatingDev.equals(dev.username, ignoreCase = true),
+                                onUpdate = { isVerified, level, isBanned, isTrusted ->
+                                    scope.launch {
+                                        updatingDev = dev.username
+                                        val res = adminRepository.updateDeveloperControl(
+                                            username = dev.username,
+                                            isVerified = isVerified,
+                                            badgeLevel = level,
+                                            isBanned = isBanned,
+                                            isTrusted = isTrusted,
+                                            ownerToken = ownerToken
+                                        )
+                                        updatingDev = null
+                                        res.onSuccess {
+                                            actionMessage = "Updated @${dev.username} ($level)"
+                                            appsRepository.fetchRemoteCentralRegistry()
+                                        }.onFailure { err ->
+                                            actionMessage = "Update failed: ${err.message}"
+                                        }
+                                    }
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
                     }
                 }
             }
@@ -995,6 +1112,199 @@ fun AdminBroadcastSection(
                         text = "Clear Notice",
                         color = colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminDeveloperControlCard(
+    dev: RegisteredDeveloper,
+    appCount: Int,
+    isOwner: Boolean,
+    isUpdating: Boolean,
+    onUpdate: (isVerified: Boolean, level: String, isBanned: Boolean, isTrusted: Boolean) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val levels = listOf("Starter", "Rising Dev", "Trusted Studio", "Verified Partner")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colorScheme.surfaceVariant)
+            .border(
+                1.dp,
+                when {
+                    dev.isBanned -> NoxError.copy(alpha = 0.6f)
+                    isOwner -> Color(0xFFFFB300).copy(alpha = 0.5f)
+                    else -> colorScheme.outline
+                },
+                RoundedCornerShape(16.dp)
+            )
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIcon(
+                iconUrl = dev.avatarUrl,
+                appName = dev.studioName.ifBlank { dev.displayName.ifBlank { dev.username } },
+                sizeDp = 42
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = dev.studioName.ifBlank { dev.displayName.ifBlank { "@${dev.username}" } },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = colorScheme.onSurface
+                    )
+                    if (dev.isVerified || isOwner) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = "Verified",
+                            tint = if (isOwner) Color(0xFFFFB300) else colorScheme.secondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    if (dev.isBanned) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "BANNED",
+                            color = NoxError,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Text(
+                    text = "@${dev.username} • ${if (isOwner) "Store Founder" else dev.badgeLevel} • $appCount apps",
+                    fontSize = 11.sp,
+                    color = colorScheme.onSurfaceVariant
+                )
+                val meta = listOfNotNull(
+                    dev.email.takeIf { it.isNotBlank() },
+                    dev.location.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        fontSize = 10.sp,
+                        color = colorScheme.secondary
+                    )
+                }
+            }
+
+            if (!isOwner) {
+                Switch(
+                    checked = dev.isVerified,
+                    enabled = !isUpdating,
+                    onCheckedChange = { checked ->
+                        onUpdate(checked, dev.badgeLevel, dev.isBanned, dev.isTrusted)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = colorScheme.secondary
+                    )
+                )
+            }
+        }
+
+        if (!isOwner) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                levels.forEach { lvl ->
+                    val isSelected = dev.badgeLevel == lvl
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) colorScheme.primary else colorScheme.background)
+                            .border(
+                                1.dp,
+                                if (isSelected) colorScheme.primary else colorScheme.outline,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable(enabled = !isUpdating) {
+                                onUpdate(dev.isVerified, lvl, dev.isBanned, dev.isTrusted)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = lvl,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (dev.isTrusted) NoxInstallGreen.copy(alpha = 0.2f)
+                            else colorScheme.background
+                        )
+                        .border(
+                            1.dp,
+                            if (dev.isTrusted) NoxInstallGreen else colorScheme.outline,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(enabled = !isUpdating) {
+                            onUpdate(dev.isVerified, dev.badgeLevel, dev.isBanned, !dev.isTrusted)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (dev.isTrusted) "Trusted: Auto-Approve ON" else "Auto-Approve OFF",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (dev.isTrusted) NoxInstallGreen else colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (dev.isBanned) NoxInstallGreen.copy(alpha = 0.18f)
+                            else NoxError.copy(alpha = 0.16f)
+                        )
+                        .border(
+                            1.dp,
+                            if (dev.isBanned) NoxInstallGreen else NoxError.copy(alpha = 0.6f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(enabled = !isUpdating) {
+                            onUpdate(dev.isVerified, dev.badgeLevel, !dev.isBanned, dev.isTrusted)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (dev.isBanned) "Unban" else "Ban",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (dev.isBanned) NoxInstallGreen else NoxError
                     )
                 }
             }

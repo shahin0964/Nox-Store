@@ -6,6 +6,7 @@ import android.util.Base64
 import android.util.Log
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DeveloperBadgeData
+import com.nox.store.data.model.RegisteredDeveloper
 import com.nox.store.data.model.StoreNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,9 @@ class AdminRepository(private val context: Context) {
 
     private val _pendingApps = MutableStateFlow<List<AppItem>>(emptyList())
     val pendingApps: StateFlow<List<AppItem>> = _pendingApps.asStateFlow()
+
+    private val _registeredDevelopers = MutableStateFlow<List<RegisteredDeveloper>>(emptyList())
+    val registeredDevelopers: StateFlow<List<RegisteredDeveloper>> = _registeredDevelopers.asStateFlow()
 
     fun isOwner(username: String?): Boolean {
         if (username.isNullOrBlank()) return false
@@ -316,6 +320,132 @@ class AdminRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed deciding pending app", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchRegisteredDevelopers(ownerToken: String?): Result<List<RegisteredDeveloper>> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/developers", ownerToken).build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val arr = JSONObject(body).optJSONArray("developers") ?: JSONArray()
+                val list = mutableListOf<RegisteredDeveloper>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val dev = RegisteredDeveloper(
+                        username = o.optString("username"),
+                        displayName = o.optString("displayName", ""),
+                        studioName = o.optString("studioName", ""),
+                        avatarUrl = o.optString("avatarUrl", ""),
+                        email = o.optString("email", ""),
+                        website = o.optString("website", ""),
+                        location = o.optString("location", ""),
+                        bio = o.optString("bio", ""),
+                        publicRepos = o.optInt("publicRepos", 0),
+                        isVerified = o.optBoolean("isVerified", false),
+                        badgeLevel = o.optString("badgeLevel", "Starter"),
+                        isBanned = o.optBoolean("isBanned", false),
+                        isTrusted = o.optBoolean("isTrusted", false),
+                        joinedAt = o.optLong("joinedAt", 0L),
+                        lastActiveAt = o.optLong("lastActiveAt", 0L)
+                    )
+                    list.add(dev)
+                }
+                _registeredDevelopers.value = list
+                Result.success(list)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to fetch registered developers", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDeveloperControl(
+        username: String,
+        isVerified: Boolean,
+        badgeLevel: String,
+        isBanned: Boolean,
+        isTrusted: Boolean,
+        ownerToken: String?,
+        removeApps: Boolean = false
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        setDeveloperBadge(username, isVerified, badgeLevel)
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.success(true)
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                put("username", username)
+                put("isVerified", isVerified)
+                put("badgeLevel", badgeLevel)
+                put("isBanned", isBanned)
+                put("isTrusted", isTrusted)
+                put("removeApps", removeApps)
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/developers", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                _registeredDevelopers.value = _registeredDevelopers.value.map {
+                    if (it.username.equals(username, ignoreCase = true)) {
+                        it.copy(
+                            isVerified = isVerified,
+                            badgeLevel = badgeLevel,
+                            isBanned = isBanned,
+                            isTrusted = isTrusted
+                        )
+                    } else it
+                }
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed updating developer control", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun manageLiveApp(
+        packageName: String,
+        action: String,
+        ownerToken: String?
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                put("packageName", packageName)
+                put("action", action)
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/app-manage", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed managing live app", e)
             Result.failure(e)
         }
     }

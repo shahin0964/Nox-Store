@@ -13,7 +13,27 @@ data class DeveloperProfile(
     val token: String? = null,
     val isVerified: Boolean = false,
     val badgeLevel: String = "Starter",
-    val isOwner: Boolean = false
+    val isOwner: Boolean = false,
+    val isBanned: Boolean = false,
+    val isTrusted: Boolean = false
+)
+
+data class RegisteredDeveloper(
+    val username: String,
+    val displayName: String = "",
+    val studioName: String = "",
+    val avatarUrl: String = "",
+    val email: String = "",
+    val website: String = "",
+    val location: String = "",
+    val bio: String = "",
+    val publicRepos: Int = 0,
+    val isVerified: Boolean = false,
+    val badgeLevel: String = "Starter",
+    val isBanned: Boolean = false,
+    val isTrusted: Boolean = false,
+    val joinedAt: Long = 0L,
+    val lastActiveAt: Long = 0L
 )
 
 data class GitHubRepoItem(

@@ -7,15 +7,20 @@ import com.nox.store.data.model.DeveloperProfile
 import com.nox.store.data.model.DeviceCodeResponse
 import com.nox.store.data.model.GitHubRepoItem
 import com.nox.store.data.model.RepoAppPreview
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -23,6 +28,8 @@ import java.util.concurrent.TimeUnit
 class DeveloperRepository(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("nox_store_developer", Context.MODE_PRIVATE)
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -100,6 +107,49 @@ class DeveloperRepository(private val context: Context) {
             .putString(KEY_DEV_LOCATION, location.trim())
             .apply()
         refreshProfile()
+        _developerProfile.value?.let { prof ->
+            bgScope.launch { syncDeveloperWithBackend(prof) }
+        }
+    }
+
+    private fun syncDeveloperWithBackend(profile: DeveloperProfile) {
+        if (!StoreBackendConfig.isConfigured(context)) return
+        try {
+            val url = "${StoreBackendConfig.getBaseUrl(context)}/api/developers/register"
+            val payload = JSONObject().apply {
+                put("username", profile.username)
+                put("displayName", profile.displayName)
+                put("studioName", profile.studioName)
+                put("avatarUrl", profile.avatarUrl)
+                put("email", profile.email)
+                put("website", profile.website)
+                put("location", profile.location)
+                put("bio", profile.bio)
+                put("publicRepos", profile.publicRepos)
+            }
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "NoxStore/1.0.0")
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return
+                val devObj = JSONObject(res.body?.string().orEmpty()).optJSONObject("developer") ?: return
+                val verified = devObj.optBoolean("isVerified", profile.isVerified)
+                val level = devObj.optString("badgeLevel", profile.badgeLevel)
+                val banned = devObj.optBoolean("isBanned", false)
+                val trusted = devObj.optBoolean("isTrusted", false)
+                _developerProfile.value = profile.copy(
+                    isVerified = verified,
+                    badgeLevel = level,
+                    isBanned = banned,
+                    isTrusted = trusted
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Developer backend sync skipped: ${e.message}")
+        }
     }
 
     fun refreshProfile() {
@@ -187,7 +237,8 @@ class DeveloperRepository(private val context: Context) {
                 .apply()
 
             _developerProfile.value = profile
-            Result.success(profile)
+            syncDeveloperWithBackend(profile)
+            Result.success(_developerProfile.value ?: profile)
         } catch (e: Exception) {
             Log.e(TAG, "Failed connecting to GitHub", e)
             Result.failure(e)

@@ -48,6 +48,59 @@ module.exports = async function handler(req, res) {
       status: 'pending',
     };
 
+    // Check developer status (ban / trusted / badge) in developers.json
+    const githubOwner = String(body.githubRepo || '').split('/')[0].trim().toLowerCase();
+    const submittedUser = String(body.submittedByUsername || githubOwner || '').trim().toLowerCase();
+    let matchedDev = null;
+    if (submittedUser) {
+      const { data: devsDoc } = await readRepoJson('developers.json', { version: 1, developers: [] });
+      const devList = Array.isArray(devsDoc.developers) ? devsDoc.developers : [];
+      matchedDev = devList.find((d) => String(d.username || '').toLowerCase() === submittedUser) || null;
+    }
+
+    if (matchedDev && matchedDev.isBanned) {
+      return res.status(403).json({ error: 'Your developer account is suspended by the Store Admin.' });
+    }
+
+    if (matchedDev) {
+      submission.isDevVerified = Boolean(matchedDev.isVerified);
+      submission.devBadgeLevel = String(matchedDev.badgeLevel || 'Starter');
+    }
+
+    // Trusted developers bypass pending queue and publish directly to apps.json
+    if (matchedDev && matchedDev.isTrusted) {
+      const { data: appsDoc, sha: appsSha } = await readRepoJson('apps.json', {
+        storeName: 'Nox Store',
+        version: 1,
+        apps: [],
+      });
+      const liveEntry = { ...submission };
+      delete liveEntry.submittedBy;
+      delete liveEntry.submittedAt;
+      delete liveEntry.status;
+      liveEntry.publishedAt = Date.now();
+
+      const existingApps = Array.isArray(appsDoc.apps) ? appsDoc.apps : [];
+      const nextApps = existingApps.filter((a) => a.packageName !== packageName);
+      nextApps.push(liveEntry);
+      appsDoc.apps = nextApps;
+      appsDoc.lastUpdated = String(Date.now());
+
+      await writeRepoJson(
+        'apps.json',
+        appsDoc,
+        appsSha,
+        `feat(store): auto-publish ${name} (${packageName}) [Trusted]`
+      );
+
+      return res.status(200).json({
+        ok: true,
+        status: 'approved',
+        packageName,
+        message: `${name} published live (Trusted Developer)!`,
+      });
+    }
+
     const { data: pendingDoc, sha } = await readRepoJson('pending_apps.json', {
       version: 1,
       lastUpdated: String(Date.now()),

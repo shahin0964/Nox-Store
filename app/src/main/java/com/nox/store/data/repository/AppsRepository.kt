@@ -186,8 +186,12 @@ class AppsRepository(private val context: Context) {
             if (StoreBackendConfig.isConfigured(context)) {
                 val submitRes = submitToVercelBackend(newApp)
                 if (submitRes.isSuccess) {
+                    val serverMsg = submitRes.getOrNull().orEmpty()
+                    if (serverMsg.contains("Trusted", ignoreCase = true)) {
+                        fetchRemoteCentralRegistry()
+                    }
                     return@withContext Result.success(
-                        "${newApp.name} submitted for Admin Approval! Once approved, it will be live for all users."
+                        serverMsg.ifBlank { "${newApp.name} submitted for Admin Approval!" }
                     )
                 }
                 return@withContext submitRes
@@ -241,8 +245,10 @@ class AppsRepository(private val context: Context) {
 
     private fun submitToVercelBackend(app: AppItem): Result<String> {
         val url = "${StoreBackendConfig.getBaseUrl(context)}/api/submit"
+        val devUsername = NoxStoreApp.instance.developerRepository.developerProfile.value?.username.orEmpty()
         val payload = appItemToJson(app).apply {
             put("submittedBy", app.developer)
+            if (devUsername.isNotBlank()) put("submittedByUsername", devUsername)
         }
         val req = Request.Builder()
             .url(url)
@@ -253,14 +259,19 @@ class AppsRepository(private val context: Context) {
         return client.newCall(req).execute().use { res ->
             val body = res.body?.string().orEmpty()
             if (res.isSuccessful) {
-                Result.success("Submitted")
+                val msg = try {
+                    JSONObject(body).optString("message", "")
+                } catch (_: Exception) {
+                    ""
+                }
+                Result.success(msg.ifBlank { "${app.name} submitted for Admin Approval!" })
             } else {
                 val msg = try {
                     JSONObject(body).optString("error", "HTTP ${res.code}")
                 } catch (_: Exception) {
                     "HTTP ${res.code}"
                 }
-                Result.failure(Exception("Online submission failed: $msg"))
+                Result.failure(Exception(msg))
             }
         }
     }
