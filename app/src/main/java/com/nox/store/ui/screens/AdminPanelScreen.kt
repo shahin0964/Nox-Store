@@ -397,7 +397,7 @@ fun AdminPanelScreen(
                                             fontSize = 11.sp,
                                             color = colorScheme.onSurfaceVariant
                                         )
-                                        if (app.githubRepo.isNotBlank()) {
+                                        if (!app.githubRepo.isNullOrBlank()) {
                                             Text(
                                                 text = "Repo: ${app.githubRepo}",
                                                 fontSize = 10.sp,
