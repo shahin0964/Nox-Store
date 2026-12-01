@@ -44,6 +44,7 @@ module.exports = async function handler(req, res) {
       sha256: String(body.sha256 || '').trim().toLowerCase(),
       submittedBy: String(body.submittedBy || body.developer || '').trim(),
       submittedAt: Date.now(),
+      publishedAt: Number(body.publishedAt || Date.now()),
       status: 'pending',
     };
 

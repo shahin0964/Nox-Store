@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
+import com.nox.store.worker.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -118,6 +119,7 @@ class DownloadManager(private val context: Context) {
         }
 
         updateState(app.packageName, DownloadState.Connecting)
+        NotificationHelper.showDownloadProgress(context, app.packageName, app.name, -1, 0L)
         val tempFile = File(apkDir, "${destinationFile.name}.tmp")
 
         try {
@@ -157,6 +159,7 @@ class DownloadManager(private val context: Context) {
                     Log.i(TAG, "Resuming ${app.packageName} from $startOffset bytes")
                 }
                 var lastProgressUpdate = System.currentTimeMillis()
+                var lastNotifUpdate = 0L
                 var bytesSinceLastUpdate = 0L
                 var currentSpeed = 0L
 
@@ -176,15 +179,27 @@ class DownloadManager(private val context: Context) {
                         if (timeDiff >= 300) {
                             currentSpeed = ((bytesSinceLastUpdate * 1000L) / timeDiff)
                             val progress = if (totalBytes > 0) downloadedBytes.toFloat() / totalBytes else 0f
+                            val clamped = progress.coerceIn(0f, 1f)
                             updateState(
                                 app.packageName,
                                 DownloadState.Downloading(
-                                    progress = progress.coerceIn(0f, 1f),
+                                    progress = clamped,
                                     speedBytesPerSec = currentSpeed,
                                     downloadedBytes = downloadedBytes,
                                     totalBytes = totalBytes
                                 )
                             )
+                            if (now - lastNotifUpdate >= 700) {
+                                val pct = if (totalBytes > 0) (clamped * 100).toInt() else -1
+                                NotificationHelper.showDownloadProgress(
+                                    context,
+                                    app.packageName,
+                                    app.name,
+                                    pct,
+                                    currentSpeed
+                                )
+                                lastNotifUpdate = now
+                            }
                             lastProgressUpdate = now
                             bytesSinceLastUpdate = 0L
                         }
@@ -192,6 +207,7 @@ class DownloadManager(private val context: Context) {
                     outputStream.flush()
                 }
                 inputStream.close()
+                NotificationHelper.cancelDownloadProgress(context, app.packageName)
 
                 // Security: verify the APK against the published SHA-256 before installing
                 if (!matchesExpectedHash(tempFile, app.sha256)) {
@@ -218,10 +234,12 @@ class DownloadManager(private val context: Context) {
             }
         } catch (e: CancellationException) {
             // Paused / cancelled by the user: keep the partial file so the next attempt resumes
+            NotificationHelper.cancelDownloadProgress(context, app.packageName)
             Log.i(TAG, "Download paused for ${app.packageName} (${tempFile.length()} bytes kept)")
             throw e
         } catch (e: Exception) {
             // Keep the partial file: tapping Retry continues from where it stopped
+            NotificationHelper.cancelDownloadProgress(context, app.packageName)
             Log.e(TAG, "Download error for ${app.packageName}", e)
             updateState(
                 app.packageName,
@@ -252,6 +270,7 @@ class DownloadManager(private val context: Context) {
     fun cancelDownload(packageName: String) {
         activeJobs[packageName]?.cancel()
         activeJobs.remove(packageName)
+        NotificationHelper.cancelDownloadProgress(context, packageName)
         updateState(packageName, DownloadState.Idle)
     }
 

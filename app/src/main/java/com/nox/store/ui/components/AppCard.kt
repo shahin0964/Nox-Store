@@ -97,7 +97,8 @@ fun AppIcon(
     appName: String,
     modifier: Modifier = Modifier,
     sizeDp: Int = 54,
-    packageName: String? = null
+    packageName: String? = null,
+    showNewBadge: Boolean = false
 ) {
     val context = LocalContext.current
     val isSelf = packageName != null && packageName == context.packageName
@@ -112,24 +113,47 @@ fun AppIcon(
 
     val shape = RoundedCornerShape((sizeDp * 0.24).dp)
 
-    Box(
-        modifier = modifier
-            .size(sizeDp.dp)
-            .clip(shape)
-            .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), shape),
-        contentAlignment = Alignment.Center
-    ) {
-        if (modelToLoad != null) {
-            SubcomposeAsyncImage(
-                model = modelToLoad,
-                contentDescription = appName,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                loading = { MonogramFallbackIcon(appName = appName, sizeDp = sizeDp) },
-                error = { MonogramFallbackIcon(appName = appName, sizeDp = sizeDp) }
-            )
-        } else {
-            MonogramFallbackIcon(appName = appName, sizeDp = sizeDp)
+    Box(modifier = modifier.size(sizeDp.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), shape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (modelToLoad != null) {
+                SubcomposeAsyncImage(
+                    model = modelToLoad,
+                    contentDescription = appName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    loading = { MonogramFallbackIcon(appName = appName, sizeDp = sizeDp) },
+                    error = { MonogramFallbackIcon(appName = appName, sizeDp = sizeDp) }
+                )
+            } else {
+                MonogramFallbackIcon(appName = appName, sizeDp = sizeDp)
+            }
+        }
+
+        if (showNewBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(NoxInstallGreen)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "NEW",
+                    color = Color.White,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp,
+                    lineHeight = 9.sp
+                )
+            }
         }
     }
 }
@@ -181,7 +205,13 @@ fun AppCardRow(
             )
         }
 
-        AppIcon(iconUrl = app.iconUrl, appName = app.name, sizeDp = 60, packageName = app.packageName)
+        AppIcon(
+            iconUrl = app.iconUrl,
+            appName = app.name,
+            sizeDp = 60,
+            packageName = app.packageName,
+            showNewBadge = app.isNew
+        )
 
         Spacer(modifier = Modifier.width(14.dp))
 
@@ -444,7 +474,13 @@ fun AppCardGridItem(
             )
             .padding(10.dp)
     ) {
-        AppIcon(iconUrl = app.iconUrl, appName = app.name, sizeDp = 96, packageName = app.packageName)
+        AppIcon(
+            iconUrl = app.iconUrl,
+            appName = app.name,
+            sizeDp = 96,
+            packageName = app.packageName,
+            showNewBadge = app.isNew
+        )
 
         Spacer(modifier = Modifier.height(8.dp))
 

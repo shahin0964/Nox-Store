@@ -34,9 +34,16 @@ data class AppItem(
     val isDevVerified: Boolean = false,
     val devBadgeLevel: String = "Starter",
     val releaseDate: String = "Recent",
+    val publishedAt: Long = 0L,
     /** Optional lowercase hex SHA-256 of the APK at [downloadUrl]; verified after download. */
     val sha256: String = ""
 ) {
+    val isNew: Boolean
+        get() {
+            if (publishedAt <= 0L) return false
+            val fiveDaysMs = 5L * 24L * 60L * 60L * 1000L
+            return (System.currentTimeMillis() - publishedAt) in 0L..fiveDaysMs
+        }
     val isInstalled: Boolean
         get() = installedVersionCode != null
 

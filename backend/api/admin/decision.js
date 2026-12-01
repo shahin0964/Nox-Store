@@ -43,6 +43,7 @@ module.exports = async function handler(req, res) {
       delete cleanEntry.submittedBy;
       delete cleanEntry.submittedAt;
       delete cleanEntry.status;
+      cleanEntry.publishedAt = Date.now();
 
       const existingApps = Array.isArray(appsDoc.apps) ? appsDoc.apps : [];
       const nextApps = existingApps.filter((a) => a.packageName !== packageName);

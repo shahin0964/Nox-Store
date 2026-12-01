@@ -681,6 +681,7 @@ fun DeveloperStudioScreen(
                                     sizeBytes = preview.apkSize,
                                     githubRepo = preview.repoFullName,
                                     changelog = listOf("Published via Nox Developer Studio"),
+                                    publishedAt = System.currentTimeMillis(),
                                     isFeatured = false
                                 )
 
@@ -1362,50 +1363,52 @@ fun DeveloperProfileCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        if (profile.isOwner) {
+            Spacer(modifier = Modifier.height(12.dp))
 
-        // Full Developer Profile Info Bar (Play Store Style)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(colorScheme.background)
-                .border(1.dp, colorScheme.outline, RoundedCornerShape(12.dp))
-                .clickable { onEditProfile() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Full Developer Profile Info Bar (shown in Studio for Store Owner; others use Settings -> Developer)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colorScheme.background)
+                    .border(1.dp, colorScheme.outline, RoundedCornerShape(12.dp))
+                    .clickable { onEditProfile() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Developer Profile & Support Info",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface
+                    )
+                    val summaryItems = listOfNotNull(
+                        profile.email.takeIf { it.isNotBlank() },
+                        profile.website.takeIf { it.isNotBlank() },
+                        profile.location.takeIf { it.isNotBlank() }
+                    )
+                    Text(
+                        text = if (summaryItems.isNotEmpty()) {
+                            summaryItems.joinToString(" • ")
+                        } else {
+                            "Add Studio Name, Bio, Email, Website & Address"
+                        },
+                        fontSize = 11.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Developer Profile & Support Info",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface
-                )
-                val summaryItems = listOfNotNull(
-                    profile.email.takeIf { it.isNotBlank() },
-                    profile.website.takeIf { it.isNotBlank() },
-                    profile.location.takeIf { it.isNotBlank() }
-                )
-                Text(
-                    text = if (summaryItems.isNotEmpty()) {
-                        summaryItems.joinToString(" • ")
-                    } else {
-                        "Add Studio Name, Bio, Email, Website & Address"
-                    },
+                    text = "Edit Info",
                     fontSize = 11.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.secondary
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Edit Info",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.secondary
-            )
         }
     }
 }

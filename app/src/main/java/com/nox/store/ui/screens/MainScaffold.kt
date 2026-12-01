@@ -117,10 +117,16 @@ fun MainScaffold(
     var showAdminPanel by remember { mutableStateOf(false) }
 
     // Real-time refresh whenever the user returns to Nox Store (e.g., after uninstalling or installing an app)
+    var lastRemoteSyncMs by remember { mutableStateOf(0L) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 appsRepository.refreshInstalledStatus()
+                val now = System.currentTimeMillis()
+                if (now - lastRemoteSyncMs > 60_000L) {
+                    lastRemoteSyncMs = now
+                    appsRepository.fetchRemoteCentralRegistry()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -201,6 +207,7 @@ fun MainScaffold(
     Scaffold(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
         containerColor = MaterialTheme.colorScheme.background
@@ -315,7 +322,17 @@ fun MainScaffold(
                     key.tab == StoreTab.SETTINGS -> {
                         SettingsScreen(
                             settings = settings,
-                            onSettingsChanged = { settingsRepository.updateSettings(it) }
+                            onSettingsChanged = { settingsRepository.updateSettings(it) },
+                            developerProfile = developerProfile,
+                            onSaveDeveloperInfo = { studio, bio, email, website, location ->
+                                developerRepository.saveDeveloperInfo(
+                                    studioName = studio,
+                                    bio = bio,
+                                    email = email,
+                                    website = website,
+                                    location = location
+                                )
+                            }
                         )
                     }
 

@@ -102,7 +102,10 @@ fun HomeScreen(
 
     val isBrowsingHome = searchQuery.isBlank() && selectedCategory == "All"
 
-    val featuredApps = apps.filter { it.isFeatured }.ifEmpty { apps.take(3) }
+    val newApps = apps.filter { it.isNew }.sortedByDescending { it.publishedAt }
+    val featuredApps = (newApps + apps.filter { it.isFeatured })
+        .distinctBy { it.packageName }
+        .ifEmpty { apps.take(3) }
     val recommendedApps = apps.filterNot { it.isSelfApp }.ifEmpty { apps }.take(10)
     val topCharts = apps.sortedWith(
         compareByDescending<AppItem> { it.realDownloads }.thenByDescending { it.realStars }

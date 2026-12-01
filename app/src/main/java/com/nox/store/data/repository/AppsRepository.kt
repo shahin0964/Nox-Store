@@ -8,6 +8,7 @@ import android.util.Log
 import com.nox.store.NoxStoreApp
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.StoreNotice
+import com.nox.store.worker.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,6 +129,7 @@ class AppsRepository(private val context: Context) {
                         Log.w(TAG, "Could not write catalog cache: ${e.message}")
                     }
                     mergeAndSyncCatalog(parsed)
+                    notifyNewAppsAndUpdatesIfNeeded(parsed)
                     true
                 } else {
                     false
@@ -232,6 +234,7 @@ class AppsRepository(private val context: Context) {
             put("targetSdk", app.targetSdk)
             put("isFeatured", false)
             put("isSelfApp", false)
+            put("publishedAt", if (app.publishedAt > 0L) app.publishedAt else System.currentTimeMillis())
             put("sha256", app.sha256)
         }
     }
@@ -410,6 +413,41 @@ class AppsRepository(private val context: Context) {
         }
     }
 
+    private fun notifyNewAppsAndUpdatesIfNeeded(remoteApps: List<AppItem>) {
+        if (!NoxStoreApp.instance.settingsRepository.settings.value.notifyOnUpdate) return
+        val notifPrefs = context.getSharedPreferences("nox_store_notif", Context.MODE_PRIVATE)
+
+        // 1. Notify when a brand-new app is launched on Nox Store
+        val knownRaw = notifPrefs.getStringSet("known_packages", null)
+        val remotePackages = remoteApps.map { it.packageName }.toSet()
+        if (knownRaw == null) {
+            notifPrefs.edit().putStringSet("known_packages", remotePackages).apply()
+        } else {
+            val newlyLaunched = remoteApps.filter { it.packageName !in knownRaw }
+            if (newlyLaunched.isNotEmpty()) {
+                newlyLaunched.take(3).forEach { app ->
+                    NotificationHelper.showNewAppLaunched(context, app.name, app.packageName, app.developer)
+                }
+                notifPrefs.edit().putStringSet("known_packages", knownRaw + remotePackages).apply()
+            }
+        }
+
+        // 2. Notify when updates are detected (avoid duplicate spam for same versions)
+        val updates = _apps.value.filter { it.hasUpdate }
+        if (updates.isNotEmpty()) {
+            val updateSig = updates.sortedBy { it.packageName }
+                .joinToString(",") { "${it.packageName}:${it.latestVersionCode}:${it.latestVersionName}" }
+            if (notifPrefs.getString("last_updates_sig", "") != updateSig) {
+                notifPrefs.edit().putString("last_updates_sig", updateSig).apply()
+                NotificationHelper.showUpdatesAvailable(
+                    context = context,
+                    updateCount = updates.size,
+                    appNames = updates.joinToString(", ") { it.name }
+                )
+            }
+        }
+    }
+
     private fun cleanOpt(obj: JSONObject, key: String, fallback: String = ""): String {
         if (!obj.has(key) || obj.isNull(key)) return fallback
         val v = obj.optString(key, fallback).trim()
@@ -433,6 +471,14 @@ class AppsRepository(private val context: Context) {
                     type = cleanOpt(noticeObj, "type", "INFO")
                 )
                 NoxStoreApp.instance.adminRepository.syncRemoteNotice(notice)
+                if (NoxStoreApp.instance.settingsRepository.settings.value.notifyOnUpdate) {
+                    val notifPrefs = context.getSharedPreferences("nox_store_notif", Context.MODE_PRIVATE)
+                    val sig = "${notice.title}|${notice.message}"
+                    if (notifPrefs.getString("last_notice_sig", "") != sig) {
+                        notifPrefs.edit().putString("last_notice_sig", sig).apply()
+                        NotificationHelper.showStoreNoticeNotification(context, notice.title, notice.message)
+                    }
+                }
             } else {
                 NoxStoreApp.instance.adminRepository.syncRemoteNotice(null)
             }
@@ -703,6 +749,7 @@ class AppsRepository(private val context: Context) {
                         isDevVerified = obj.optBoolean("isDevVerified", isSelf || badge.isVerified),
                         devBadgeLevel = cleanOpt(obj, "devBadgeLevel", if (isSelf) "Store Founder" else badge.level),
                         releaseDate = cleanOpt(obj, "releaseDate", "Recent"),
+                        publishedAt = obj.optLong("publishedAt", 0L),
                         sha256 = cleanOpt(obj, "sha256", "").lowercase()
                     )
                 )

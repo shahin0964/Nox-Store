@@ -120,7 +120,11 @@ fun HeroBanner(
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
-                text = if (app.isSelfApp) "FEATURED • NOX STORE" else "FEATURED • ${app.category.uppercase()}",
+                text = when {
+                    app.isNew -> "NEW RELEASE • ${app.category.uppercase()}"
+                    app.isSelfApp -> "FEATURED • NOX STORE"
+                    else -> "FEATURED • ${app.category.uppercase()}"
+                },
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -136,7 +140,13 @@ fun HeroBanner(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AppIcon(iconUrl = app.iconUrl, appName = app.name, sizeDp = 52, packageName = app.packageName)
+            AppIcon(
+                iconUrl = app.iconUrl,
+                appName = app.name,
+                sizeDp = 52,
+                packageName = app.packageName,
+                showNewBadge = app.isNew
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
