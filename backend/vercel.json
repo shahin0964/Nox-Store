@@ -1,7 +1,10 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/app/:pkg", "destination": "/index.html" }
+    { "source": "/app/:pkg", "destination": "/index.html" },
+    { "source": "/api/releases", "destination": "/api/extras?endpoint=releases" },
+    { "source": "/api/report", "destination": "/api/extras?endpoint=report" },
+    { "source": "/api/submissions", "destination": "/api/extras?endpoint=submissions" }
   ],
   "headers": [
     {

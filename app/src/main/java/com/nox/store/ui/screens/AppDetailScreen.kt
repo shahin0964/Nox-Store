@@ -76,7 +76,7 @@ import com.nox.store.R
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.AppReleaseHistoryItem
 import com.nox.store.data.model.DownloadState
-import com.nox.store.data.remote.StoreBackendConfig
+import com.nox.store.data.repository.StoreBackendConfig
 import com.nox.store.NoxStoreApp
 import com.nox.store.ui.components.AppIcon
 import com.nox.store.ui.components.ReviewsSection
