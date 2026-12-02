@@ -7,6 +7,7 @@ import com.nox.store.data.model.DeveloperProfile
 import com.nox.store.data.model.DeviceCodeResponse
 import com.nox.store.data.model.GitHubRepoItem
 import com.nox.store.data.model.RepoAppPreview
+import com.nox.store.data.model.SubmissionStatusItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -540,6 +541,33 @@ class DeveloperRepository(private val context: Context) {
         }
 
         Result.failure(Exception("Authorization timed out. Please try again."))
+    }
+
+    suspend fun fetchMySubmissions(username: String): List<SubmissionStatusItem> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context) || username.isBlank()) return@withContext emptyList()
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val req = Request.Builder()
+                .url("$baseUrl/api/submissions?username=${java.net.URLEncoder.encode(username, "UTF-8")}")
+                .header("User-Agent", "NoxStore/1.0.0")
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("submissions") ?: JSONArray()
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    SubmissionStatusItem(
+                        packageName = o.optString("packageName"),
+                        name = o.optString("name"),
+                        latestVersionName = o.optString("latestVersionName", "1.0.0"),
+                        status = o.optString("status", "pending"),
+                        submittedAt = o.optLong("submittedAt", 0L)
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun signOut() {

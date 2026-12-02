@@ -2,6 +2,7 @@ package com.nox.store.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,26 +28,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,15 +74,20 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.nox.store.R
 import com.nox.store.data.model.AppItem
+import com.nox.store.data.model.AppReleaseHistoryItem
 import com.nox.store.data.model.DownloadState
+import com.nox.store.data.remote.StoreBackendConfig
 import com.nox.store.NoxStoreApp
 import com.nox.store.ui.components.AppIcon
 import com.nox.store.ui.components.ReviewsSection
 import com.nox.store.ui.theme.NoxAccentPink
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 @Composable
 fun AppDetailScreen(
@@ -88,10 +102,38 @@ fun AppDetailScreen(
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val coroutineScope = rememberCoroutineScope()
     var selectedScreenshotUrl by remember { mutableStateOf<String?>(null) }
     var supportExpanded by remember { mutableStateOf(true) }
     var readmeAboutText by remember(app.packageName, app.githubRepo) { mutableStateOf<String?>(null) }
     var aboutExpanded by remember(app.packageName) { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var selectedReportReason by remember { mutableStateOf("Broken download link") }
+    var reportDetails by remember { mutableStateOf("") }
+    var isSubmittingReport by remember { mutableStateOf(false) }
+    var versionHistoryExpanded by remember(app.packageName) { mutableStateOf(false) }
+    var releaseHistory by remember(app.packageName) { mutableStateOf<List<AppReleaseHistoryItem>>(emptyList()) }
+    var isLoadingReleases by remember(app.packageName) { mutableStateOf(false) }
+    var releaseHistoryError by remember(app.packageName) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(versionHistoryExpanded, app.githubRepo) {
+        val repo = app.githubRepo?.trim().orEmpty()
+        if (versionHistoryExpanded && repo.isNotBlank() && releaseHistory.isEmpty() && !isLoadingReleases) {
+            isLoadingReleases = true
+            releaseHistoryError = null
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val result = fetchReleaseHistory(baseUrl, repo)
+            result.onSuccess { list ->
+                releaseHistory = list
+                if (list.isEmpty()) {
+                    releaseHistoryError = "No older releases found."
+                }
+            }.onFailure { err ->
+                releaseHistoryError = err.message ?: "Failed to load version history"
+            }
+            isLoadingReleases = false
+        }
+    }
 
     LaunchedEffect(app.githubRepo) {
         val repo = app.githubRepo?.trim().orEmpty()
@@ -135,7 +177,10 @@ fun AppDetailScreen(
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "Check out ${app.name} on Nox Store!\n${app.downloadUrl}")
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                "Check out ${app.name} on Nox Store: https://nox-store-api.vercel.app/app/${app.packageName}"
+                            )
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "Share App"))
                     }
@@ -144,6 +189,13 @@ fun AppDetailScreen(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share",
                         tint = colorScheme.onSurface
+                    )
+                }
+                IconButton(onClick = { showReportDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Flag,
+                        contentDescription = "Report App",
+                        tint = colorScheme.onSurfaceVariant
                     )
                 }
                 }
@@ -865,6 +917,134 @@ fun AppDetailScreen(
                 }
             }
         }
+
+        // Older Versions / Release History
+        if (!app.githubRepo.isNullOrBlank()) {
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colorScheme.surfaceVariant)
+                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { versionHistoryExpanded = !versionHistoryExpanded },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Version History",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface
+                                )
+                            )
+                        }
+                        Icon(
+                            imageVector = if (versionHistoryExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    AnimatedVisibility(visible = versionHistoryExpanded) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            if (isLoadingReleases) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                }
+                            } else if (releaseHistoryError != null) {
+                                Text(
+                                    text = releaseHistoryError ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                releaseHistory.forEach { rel ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = rel.tagName.ifBlank { rel.name },
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colorScheme.onSurface
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val metaParts = buildList {
+                                                if (rel.publishedAt.length >= 10) add(rel.publishedAt.take(10))
+                                                if (rel.sizeBytes > 0L) {
+                                                    val mb = rel.sizeBytes / (1024.0 * 1024.0)
+                                                    add(String.format("%.1f MB", mb))
+                                                }
+                                            }
+                                            if (metaParts.isNotEmpty()) {
+                                                Text(
+                                                    text = metaParts.joinToString(" • "),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                NoxStoreApp.instance.downloadManager.startDownload(
+                                                    app.copy(
+                                                        latestVersionName = rel.tagName.ifBlank { app.latestVersionName },
+                                                        downloadUrl = rel.downloadUrl,
+                                                        sizeBytes = rel.sizeBytes,
+                                                        sha256 = ""
+                                                    ),
+                                                    autoInstall = true,
+                                                    unattended = true
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    "Downloading ${rel.tagName.ifBlank { rel.name }}...",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Download,
+                                                contentDescription = "Download",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Download")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Full-screen Screenshot Viewer Dialog
@@ -904,6 +1084,160 @@ fun AppDetailScreen(
                     )
                 }
             }
+        }
+    }
+
+    if (showReportDialog) {
+        val reportReasons = listOf(
+            "Broken download link",
+            "App crashes / bug",
+            "Spam or misleading",
+            "Other"
+        )
+        AlertDialog(
+            onDismissRequest = { if (!isSubmittingReport) showReportDialog = false },
+            title = { Text("Report ${app.name}") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    reportReasons.forEach { reason ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isSubmittingReport) {
+                                    selectedReportReason = reason
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedReportReason == reason,
+                                onClick = { if (!isSubmittingReport) selectedReportReason = reason }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = reason, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = reportDetails,
+                        onValueChange = { reportDetails = it },
+                        label = { Text("Additional details (optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                        enabled = !isSubmittingReport
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSubmittingReport,
+                    onClick = {
+                        isSubmittingReport = true
+                        coroutineScope.launch {
+                            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+                            val result = submitAppReport(
+                                baseUrl = baseUrl,
+                                packageName = app.packageName,
+                                appName = app.name,
+                                reason = selectedReportReason,
+                                details = reportDetails.trim()
+                            )
+                            isSubmittingReport = false
+                            result.onSuccess {
+                                Toast.makeText(context, "Report submitted. Thank you!", Toast.LENGTH_SHORT).show()
+                                reportDetails = ""
+                                showReportDialog = false
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: "Failed to submit report",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isSubmittingReport) "Sending..." else "Submit")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isSubmittingReport,
+                    onClick = { showReportDialog = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+private suspend fun fetchReleaseHistory(
+    baseUrl: String,
+    repo: String
+): Result<List<AppReleaseHistoryItem>> = withContext(Dispatchers.IO) {
+    runCatching {
+        val url = URL("${baseUrl.trimEnd('/')}/api/releases?repo=${URLEncoder.encode(repo, "UTF-8")}")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText().orEmpty()
+        if (code !in 200..299) {
+            error("HTTP $code: $body")
+        }
+        val json = JSONObject(body)
+        val arr = json.optJSONArray("releases") ?: return@runCatching emptyList()
+        buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val downloadUrl = obj.optString("downloadUrl")
+                if (downloadUrl.isBlank()) continue
+                add(
+                    AppReleaseHistoryItem(
+                        tagName = obj.optString("tagName"),
+                        name = obj.optString("name"),
+                        publishedAt = obj.optString("publishedAt"),
+                        downloadUrl = downloadUrl,
+                        sizeBytes = obj.optLong("sizeBytes", 0L)
+                    )
+                )
+            }
+        }
+    }
+}
+
+private suspend fun submitAppReport(
+    baseUrl: String,
+    packageName: String,
+    appName: String,
+    reason: String,
+    details: String
+): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+        val url = URL("${baseUrl.trimEnd('/')}/api/report")
+        val payload = JSONObject().apply {
+            put("packageName", packageName)
+            put("appName", appName)
+            put("reason", reason)
+            put("details", details)
+        }
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            setRequestProperty("Content-Type", "application/json")
+            doOutput = true
+            connectTimeout = 10_000
+            readTimeout = 10_000
+        }
+        conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText().orEmpty()
+        if (code !in 200..299) {
+            error("HTTP $code: $body")
         }
     }
 }

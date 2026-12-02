@@ -36,6 +36,31 @@ data class RegisteredDeveloper(
     val lastActiveAt: Long = 0L
 )
 
+data class SubmissionStatusItem(
+    val packageName: String,
+    val name: String,
+    val latestVersionName: String,
+    val status: String, // "pending" or "approved"
+    val submittedAt: Long = 0L
+)
+
+data class AppReportItem(
+    val id: String,
+    val packageName: String,
+    val appName: String,
+    val reason: String,
+    val details: String = "",
+    val createdAt: Long = 0L
+)
+
+data class AppReleaseHistoryItem(
+    val tagName: String,
+    val name: String,
+    val publishedAt: String,
+    val downloadUrl: String,
+    val sizeBytes: Long = 0L
+)
+
 data class GitHubRepoItem(
     val name: String,
     val fullName: String,

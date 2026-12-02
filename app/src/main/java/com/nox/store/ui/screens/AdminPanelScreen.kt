@@ -75,7 +75,8 @@ enum class AdminTab(val title: String) {
     APPROVALS("Approvals"),
     NOTICE("Notice Banner"),
     APPS("Moderation"),
-    BADGES("Developers")
+    BADGES("Developers"),
+    REPORTS("Reports")
 }
 
 @Composable
@@ -95,6 +96,7 @@ fun AdminPanelScreen(
     val badgesMap by adminRepository.badgesMap.collectAsState()
     val pendingApps by adminRepository.pendingApps.collectAsState()
     val registeredDevelopers by adminRepository.registeredDevelopers.collectAsState()
+    val appReports by adminRepository.appReports.collectAsState()
 
     var currentTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
     var noticeTitleInput by remember(storeNotice) { mutableStateOf(storeNotice?.title ?: "STORE ANNOUNCEMENT") }
@@ -106,6 +108,7 @@ fun AdminPanelScreen(
     var decidingPkg by remember { mutableStateOf<String?>(null) }
     var isLoadingDevs by remember { mutableStateOf(false) }
     var updatingDev by remember { mutableStateOf<String?>(null) }
+    var isLoadingReports by remember { mutableStateOf(false) }
 
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -140,11 +143,28 @@ fun AdminPanelScreen(
         }
     }
 
+    fun refreshReports() {
+        if (isLoadingReports) return
+        scope.launch {
+            isLoadingReports = true
+            try {
+                val res = adminRepository.fetchAppReports(ownerToken)
+                res.onFailure { err ->
+                    actionMessage = "Reports: ${err.message}"
+                }
+            } finally {
+                isLoadingReports = false
+            }
+        }
+    }
+
     LaunchedEffect(currentTab) {
         if (currentTab == AdminTab.APPROVALS) {
             refreshPending()
         } else if (currentTab == AdminTab.BADGES) {
             refreshDevelopers()
+        } else if (currentTab == AdminTab.REPORTS) {
+            refreshReports()
         }
     }
 
@@ -700,6 +720,142 @@ fun AdminPanelScreen(
                                     }
                                 }
                             )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                }
+
+                AdminTab.REPORTS -> {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "User App Reports (${appReports.size})",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface
+                                    )
+                                )
+                                Text(
+                                    text = "Review broken links, bugs, or policy reports from users",
+                                    fontSize = 11.sp,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { refreshReports() }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Refresh Reports",
+                                    tint = colorScheme.primary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    if (isLoadingReports) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = colorScheme.primary)
+                            }
+                        }
+                    } else if (appReports.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No user reports right now.",
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    } else {
+                        items(appReports, key = { it.id }) { report ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .border(1.dp, NoxError.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    text = "${report.appName} (${report.packageName})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Reason: ${report.reason}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NoxError
+                                )
+                                if (report.details.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = report.details,
+                                        fontSize = 12.sp,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colorScheme.background)
+                                            .border(1.dp, colorScheme.outline, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    adminRepository.dismissAppReport(report.id, ownerToken)
+                                                    actionMessage = "Dismissed report for ${report.appName}"
+                                                }
+                                            }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Dismiss", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(NoxError.copy(alpha = 0.18f))
+                                            .border(1.dp, NoxError.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                scope.launch {
+                                                    adminRepository.manageLiveApp(report.packageName, "remove", ownerToken)
+                                                    adminRepository.dismissAppReport(report.id, ownerToken)
+                                                    appsRepository.fetchRemoteCentralRegistry()
+                                                    actionMessage = "Delisted ${report.appName} from Store"
+                                                }
+                                            }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Delist App", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NoxError)
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                         }
                     }

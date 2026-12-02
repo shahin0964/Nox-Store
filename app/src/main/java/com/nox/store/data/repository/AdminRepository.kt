@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Base64
 import android.util.Log
 import com.nox.store.data.model.AppItem
+import com.nox.store.data.model.AppReportItem
 import com.nox.store.data.model.DeveloperBadgeData
 import com.nox.store.data.model.RegisteredDeveloper
 import com.nox.store.data.model.StoreNotice
@@ -41,6 +42,9 @@ class AdminRepository(private val context: Context) {
 
     private val _registeredDevelopers = MutableStateFlow<List<RegisteredDeveloper>>(emptyList())
     val registeredDevelopers: StateFlow<List<RegisteredDeveloper>> = _registeredDevelopers.asStateFlow()
+
+    private val _appReports = MutableStateFlow<List<AppReportItem>>(emptyList())
+    val appReports: StateFlow<List<AppReportItem>> = _appReports.asStateFlow()
 
     fun isOwner(username: String?): Boolean {
         if (username.isNullOrBlank()) return false
@@ -446,6 +450,60 @@ class AdminRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed managing live app", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAppReports(ownerToken: String?): Result<List<AppReportItem>> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val req = buildAdminRequestBuilder("$baseUrl/api/report", ownerToken).build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val arr = JSONObject(body).optJSONArray("reports") ?: JSONArray()
+                val list = (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    AppReportItem(
+                        id = o.optString("id"),
+                        packageName = o.optString("packageName"),
+                        appName = o.optString("appName"),
+                        reason = o.optString("reason"),
+                        details = o.optString("details", ""),
+                        createdAt = o.optLong("createdAt", 0L)
+                    )
+                }
+                _appReports.value = list
+                Result.success(list)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun dismissAppReport(reportId: String, ownerToken: String?): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) return@withContext Result.failure(Exception("Not configured"))
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                put("action", "dismiss")
+                put("id", reportId)
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/report", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext Result.failure(Exception("HTTP ${res.code}"))
+                _appReports.value = _appReports.value.filterNot { it.id == reportId }
+                Result.success(true)
+            }
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

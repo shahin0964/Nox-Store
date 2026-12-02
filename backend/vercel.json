@@ -1,5 +1,8 @@
 {
   "version": 2,
+  "rewrites": [
+    { "source": "/app/:pkg", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",

@@ -267,7 +267,7 @@
             ? `<img class="app-icon" src="${app.iconUrl}" alt="${app.name}" onerror="this.outerHTML='<div class=app-icon>${initial}</div>'" />`
             : `<div class="app-icon">${initial}</div>`;
           return `
-            <div class="app-card">
+            <div class="app-card" id="pkg-${app.packageName}">
               ${iconHtml}
               <div class="app-info">
                 <div class="app-name">
@@ -279,6 +279,14 @@
               <a class="app-dl" href="${app.downloadUrl}" target="_blank" rel="noopener">APK</a>
             </div>`;
         }).join('');
+        const match = window.location.pathname.match(/^\/app\/([^/]+)/);
+        if (match && match[1]) {
+          const target = document.getElementById('pkg-' + decodeURIComponent(match[1]));
+          if (target) {
+            target.style.borderColor = '#7c5cfc';
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
       } catch (_) {
         document.getElementById('appsGrid').innerHTML = '<div class="feature-card">Could not load live catalog right now.</div>';
       }

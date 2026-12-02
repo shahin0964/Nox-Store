@@ -99,7 +99,8 @@ fun MainScaffold(
     developerRepository: DeveloperRepository,
     adminRepository: AdminRepository,
     modifier: Modifier = Modifier,
-    userPrefsRepository: UserPrefsRepository = NoxStoreApp.instance.userPrefsRepository
+    userPrefsRepository: UserPrefsRepository = NoxStoreApp.instance.userPrefsRepository,
+    initialPackageName: String? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -117,6 +118,17 @@ fun MainScaffold(
     var selectedAppDetail by remember { mutableStateOf<AppItem?>(null) }
     var showDeveloperStudio by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
+    var deepLinkHandled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(apps, initialPackageName) {
+        if (!deepLinkHandled && !initialPackageName.isNullOrBlank()) {
+            val match = apps.firstOrNull { it.packageName.equals(initialPackageName, ignoreCase = true) }
+            if (match != null) {
+                selectedAppDetail = match
+                deepLinkHandled = true
+            }
+        }
+    }
 
     // Real-time refresh whenever the user returns to Nox Store (e.g., after uninstalling or installing an app)
     var lastRemoteSyncMs by remember { mutableStateOf(0L) }

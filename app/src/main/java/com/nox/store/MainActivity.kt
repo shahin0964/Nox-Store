@@ -45,6 +45,11 @@ class MainActivity : ComponentActivity() {
         }
 
         val app = NoxStoreApp.instance
+        val deepLinkPackage = intent?.data?.let { uri ->
+            val segs = uri.pathSegments
+            val idx = segs.indexOf("app")
+            if (idx >= 0 && idx + 1 < segs.size) segs[idx + 1] else null
+        }
 
         setContent {
             val settings by app.settingsRepository.settings.collectAsState()
@@ -73,7 +78,8 @@ class MainActivity : ComponentActivity() {
                             settingsRepository = app.settingsRepository,
                             developerRepository = app.developerRepository,
                             adminRepository = app.adminRepository,
-                            userPrefsRepository = app.userPrefsRepository
+                            userPrefsRepository = app.userPrefsRepository,
+                            initialPackageName = deepLinkPackage
                         )
                     }
                 }

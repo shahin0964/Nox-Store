@@ -9,6 +9,7 @@ on:
       - 'pending_apps.json'
       - 'developers.json'
       - 'reviews.json'
+      - 'reports.json'
       - 'backend/**'
       - '*.md'
   workflow_dispatch:

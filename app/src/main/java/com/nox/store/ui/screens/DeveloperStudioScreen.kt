@@ -81,6 +81,7 @@ import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DeveloperProfile
 import com.nox.store.data.model.GitHubRepoItem
 import com.nox.store.data.model.RepoAppPreview
+import com.nox.store.data.model.SubmissionStatusItem
 import com.nox.store.data.repository.AppsRepository
 import com.nox.store.data.repository.DeveloperRepository
 import com.nox.store.ui.theme.NoxAccentCyan
@@ -161,6 +162,7 @@ fun DeveloperStudioScreen(
 
     var reposList by remember { mutableStateOf<List<GitHubRepoItem>>(emptyList()) }
     var isLoadingRepos by remember { mutableStateOf(false) }
+    var mySubmissions by remember { mutableStateOf<List<SubmissionStatusItem>>(emptyList()) }
 
     var selectedRepoPreview by remember { mutableStateOf<RepoAppPreview?>(null) }
     var isInspectingRepo by remember { mutableStateOf(false) }
@@ -168,11 +170,13 @@ fun DeveloperStudioScreen(
     var publishSuccessMsg by remember { mutableStateOf<String?>(null) }
     var showDeveloperProfileSheet by remember { mutableStateOf(false) }
 
-    // Fetch repositories when developer is connected
+    // Fetch repositories and submission statuses when developer is connected
     LaunchedEffect(developerProfile) {
-        if (developerProfile != null) {
+        val prof = developerProfile
+        if (prof != null) {
             isLoadingRepos = true
             reposList = developerRepository.fetchUserRepositories()
+            mySubmissions = developerRepository.fetchMySubmissions(prof.username)
             isLoadingRepos = false
         }
     }
@@ -348,6 +352,62 @@ fun DeveloperStudioScreen(
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                     }
+                }
+
+                if (mySubmissions.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "My Submissions (${mySubmissions.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    items(mySubmissions) { sub ->
+                        val isApproved = sub.status.equals("approved", ignoreCase = true)
+                        val badgeColor = if (isApproved) NoxInstallGreen else Color(0xFFF59E0B)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${sub.name} (v${sub.latestVersionName})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = sub.packageName,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(badgeColor.copy(alpha = 0.2f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isApproved) "Approved" else "Pending",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor
+                                )
+                            }
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(10.dp)) }
                 }
 
                 // Section: Repositories List
