@@ -240,6 +240,7 @@ class AppsRepository(private val context: Context) {
             put("targetSdk", app.targetSdk)
             put("isFeatured", false)
             put("isSelfApp", false)
+            put("releaseTrack", app.releaseTrack)
             put("publishedAt", if (app.publishedAt > 0L) app.publishedAt else System.currentTimeMillis())
             put("sha256", app.sha256)
         }
@@ -773,6 +774,7 @@ class AppsRepository(private val context: Context) {
                         isDevVerified = obj.optBoolean("isDevVerified", isSelf || badge.isVerified),
                         devBadgeLevel = cleanOpt(obj, "devBadgeLevel", if (isSelf) "Store Founder" else badge.level),
                         releaseDate = cleanOpt(obj, "releaseDate", "Recent"),
+                        releaseTrack = cleanOpt(obj, "releaseTrack", "production").lowercase(),
                         publishedAt = obj.optLong("publishedAt", 0L),
                         sha256 = cleanOpt(obj, "sha256", "").lowercase()
                     )

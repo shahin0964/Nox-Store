@@ -34,10 +34,14 @@ data class AppItem(
     val isDevVerified: Boolean = false,
     val devBadgeLevel: String = "Starter",
     val releaseDate: String = "Recent",
+    val releaseTrack: String = "production",
     val publishedAt: Long = 0L,
     /** Optional lowercase hex SHA-256 of the APK at [downloadUrl]; verified after download. */
     val sha256: String = ""
 ) {
+    val isBeta: Boolean
+        get() = releaseTrack.equals("beta", ignoreCase = true)
+
     val isNew: Boolean
         get() {
             if (publishedAt <= 0L) return false

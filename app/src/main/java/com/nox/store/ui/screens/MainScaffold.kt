@@ -41,12 +41,14 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -188,6 +190,8 @@ fun MainScaffold(
         }
     }
 
+    var pendingBetaDownloadApp by remember { mutableStateOf<AppItem?>(null) }
+
     val handleAppAction: (AppItem) -> Unit = { app ->
         if (app.isInstalled && !app.hasUpdate) {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
@@ -195,6 +199,8 @@ fun MainScaffold(
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launchIntent)
             }
+        } else if (app.isBeta) {
+            pendingBetaDownloadApp = app
         } else {
             downloadManager.startDownload(
                 app = app,
@@ -202,6 +208,42 @@ fun MainScaffold(
                 unattended = settings.unattendedMode
             )
         }
+    }
+
+    pendingBetaDownloadApp?.let { betaApp ->
+        AlertDialog(
+            onDismissRequest = { pendingBetaDownloadApp = null },
+            title = {
+                Text(
+                    text = "Beta Version Warning",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "${betaApp.name} (v${betaApp.latestVersionName}) is a Beta release for testing. It may contain bugs or unfinished features. Do you want to download and install it?"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingBetaDownloadApp = null
+                        downloadManager.startDownload(
+                            app = betaApp,
+                            autoInstall = true,
+                            unattended = settings.unattendedMode
+                        )
+                    }
+                ) {
+                    Text("Download Beta", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBetaDownloadApp = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     Scaffold(

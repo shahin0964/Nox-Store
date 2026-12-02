@@ -442,6 +442,7 @@ fun DeveloperStudioScreen(
         var appPkg by remember(preview.packageName) { mutableStateOf(preview.packageName) }
         var appSummary by remember(preview.summary) { mutableStateOf(preview.summary) }
         var selectedCategory by remember(preview.category) { mutableStateOf(preview.category) }
+        var selectedReleaseTrack by remember { mutableStateOf("production") }
         var isPublishing by remember { mutableStateOf(false) }
 
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -648,6 +649,43 @@ fun DeveloperStudioScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Release Track: Full Release vs Beta Version
+                Text(text = "Release Track", fontSize = 12.sp, color = colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val tracks = listOf("production" to "Full Release", "beta" to "Beta (Testing)")
+                    tracks.forEach { (trackKey, trackLabel) ->
+                        val isTrackSelected = selectedReleaseTrack == trackKey
+                        val activeBg = if (trackKey == "beta") Color(0xFFF59E0B) else NoxInstallGreen
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isTrackSelected) activeBg.copy(alpha = 0.2f) else colorScheme.background)
+                                .border(
+                                    1.dp,
+                                    if (isTrackSelected) activeBg else colorScheme.outline,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { selectedReleaseTrack = trackKey }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = trackLabel,
+                                fontSize = 12.sp,
+                                fontWeight = if (isTrackSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isTrackSelected) activeBg else colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Submit Button
@@ -681,6 +719,7 @@ fun DeveloperStudioScreen(
                                     sizeBytes = preview.apkSize,
                                     githubRepo = preview.repoFullName,
                                     changelog = listOf("Published via Nox Developer Studio"),
+                                    releaseTrack = selectedReleaseTrack,
                                     publishedAt = System.currentTimeMillis(),
                                     isFeatured = false
                                 )

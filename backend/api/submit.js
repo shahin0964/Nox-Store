@@ -41,6 +41,7 @@ module.exports = async function handler(req, res) {
       targetSdk: Number(body.targetSdk || 35),
       isFeatured: false,
       isSelfApp: false,
+      releaseTrack: String(body.releaseTrack || 'production').toLowerCase() === 'beta' ? 'beta' : 'production',
       sha256: String(body.sha256 || '').trim().toLowerCase(),
       submittedBy: String(body.submittedBy || body.developer || '').trim(),
       submittedAt: Date.now(),

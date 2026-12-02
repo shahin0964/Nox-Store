@@ -234,6 +234,22 @@ fun AppCardRow(
                         modifier = Modifier.size(15.dp)
                     )
                 }
+                if (app.isBeta) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFFF59E0B).copy(alpha = 0.2f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "BETA",
+                            color = Color(0xFFF59E0B),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(2.dp))
