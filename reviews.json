@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "lastUpdated": "1796209992208",
+  "lastUpdated": "1796210004083",
   "reviews": [
     {
       "id": "494f7ea3-7e70-49c4-91fe-87cda9c79f1c",
       "packageName": "com.smartmessages.app",
       "deviceId": "bfc61bfe-05e5-441d-8abd-032ee7e9bfd2",
-      "userName": "824433396",
+      "userName": "2508241",
       "rating": 1,
-      "comment": "7706098",
+      "comment": "763521208",
       "appVersion": "1.0.12",
-      "createdAt": 1796209992208
+      "createdAt": 1796210004083
     }
   ]
 }
