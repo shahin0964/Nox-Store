@@ -155,8 +155,44 @@ private fun reviewFromJson(o: JSONObject) = Review(
 )
 
 /**
- * Ratings & reviews for each app. Chooses Supabase when [ReviewConfig] is filled in,
- * otherwise on-device storage. If the online database fails, it falls back to local data.
+ * Vercel backend (Option B: Vercel + GitHub JSON reviews.json).
+ */
+class VercelReviewBackend(
+    private val baseUrl: String,
+    private val client: OkHttpClient
+) : ReviewBackend {
+
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    override suspend fun fetchReviews(packageName: String): List<Review> = withContext(Dispatchers.IO) {
+        val pkg = URLEncoder.encode(packageName, "UTF-8")
+        val url = "${baseUrl.trimEnd('/')}/api/reviews?packageName=$pkg"
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
+            val body = response.body?.string().orEmpty()
+            val arr = JSONObject(body).optJSONArray("reviews") ?: JSONArray()
+            (0 until arr.length()).map { i -> reviewFromJson(arr.getJSONObject(i)) }
+        }
+    }
+
+    override suspend fun submitReview(review: Review): Boolean = withContext(Dispatchers.IO) {
+        val url = "${baseUrl.trimEnd('/')}/api/reviews"
+        val payload = reviewToJson(review)
+        val request = Request.Builder()
+            .url(url)
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        client.newCall(request).execute().use { it.isSuccessful }
+    }
+}
+
+/**
+ * Ratings & reviews for each app. Uses Vercel backend when configured, then Supabase when
+ * [ReviewConfig] is filled in, otherwise on-device storage. Falls back to local data on failure.
  */
 class ReviewsRepository(context: Context) {
 
@@ -164,21 +200,27 @@ class ReviewsRepository(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val local = LocalReviewBackend(context)
-    private val backend: ReviewBackend = if (ReviewConfig.isOnline) {
-        SupabaseReviewBackend(
+    private val vercelConfigured = StoreBackendConfig.isConfigured(context)
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    private val backend: ReviewBackend = when {
+        vercelConfigured -> VercelReviewBackend(
+            baseUrl = StoreBackendConfig.getBaseUrl(context),
+            client = httpClient
+        )
+        ReviewConfig.isOnline -> SupabaseReviewBackend(
             baseUrl = ReviewConfig.SUPABASE_URL,
             anonKey = ReviewConfig.SUPABASE_ANON_KEY,
             table = ReviewConfig.TABLE,
-            client = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .build()
+            client = httpClient
         )
-    } else {
-        local
+        else -> local
     }
 
-    val isOnline: Boolean get() = ReviewConfig.isOnline
+    val isOnline: Boolean get() = vercelConfigured || ReviewConfig.isOnline
 
     /** Anonymous, stable id so each phone has one review per app (editable). */
     val deviceId: String by lazy {
