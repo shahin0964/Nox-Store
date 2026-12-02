@@ -3,6 +3,7 @@ package com.nox.store.data.repository
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -95,9 +96,20 @@ object InstallerManager {
         unattended: Boolean
     ): Boolean {
         val packageInstaller = context.packageManager.packageInstaller
+
+        // Abandon stale sessions (same as F-Droid SessionInstallManager) to avoid session limit errors
+        for (existing in packageInstaller.mySessions) {
+            try {
+                if (existing.appPackageName == realPackageName || existing.progress == 0f) {
+                    packageInstaller.abandonSession(existing.sessionId)
+                }
+            } catch (_: Exception) {}
+        }
+
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(realPackageName)
             setSize(apkFile.length())
+            setInstallLocation(PackageInfo.INSTALL_LOCATION_AUTO)
             setInstallReason(PackageManager.INSTALL_REASON_USER)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -116,6 +128,7 @@ object InstallerManager {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 setRequestUpdateOwnership(true)
+                setApplicationEnabledSettingPersistent()
             }
         }
 
@@ -144,6 +157,7 @@ object InstallerManager {
                 action = InstallStatusReceiver.ACTION_INSTALL_STATUS
                 putExtra(InstallStatusReceiver.EXTRA_PACKAGE_NAME, realPackageName)
                 putExtra(InstallStatusReceiver.EXTRA_STATE_KEY, stateKey)
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             }
 
             val pendingIntentFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
