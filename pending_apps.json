@@ -1,5 +1,40 @@
 {
   "version": 1,
-  "lastUpdated": "0",
-  "apps": []
+  "lastUpdated": "1796208901306",
+  "apps": [
+    {
+      "id": "com_network_tools",
+      "packageName": "com.network.tools",
+      "name": "Network Tools",
+      "developer": "Nox Studios Ltd",
+      "developerEmail": "md.shahin0962@gmail.com",
+      "developerWebsite": "",
+      "developerLocation": "Dhaka, Bangladesh",
+      "developerBio": "",
+      "category": "Tools",
+      "summary": "Automated signed release APK build from commit 75f9d4d39689cf384b297a25cfbe36ba49812aab.",
+      "description": "Automated signed release APK build from commit 75f9d4d39689cf384b297a25cfbe36ba49812aab.",
+      "iconUrl": "https://raw.githubusercontent.com/shahin0964/Network-Tools/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bannerUrl": "",
+      "screenshots": [],
+      "latestVersionCode": 1,
+      "latestVersionName": "1.0.12",
+      "downloadUrl": "https://github.com/shahin0964/Network-Tools/releases/download/v1.0.12/Network_Tools_release.apk",
+      "sizeBytes": 56329122,
+      "githubRepo": "shahin0964/Network-Tools",
+      "changelog": [
+        "Published via Nox Developer Studio"
+      ],
+      "minSdk": 26,
+      "targetSdk": 35,
+      "isFeatured": false,
+      "isSelfApp": false,
+      "releaseTrack": "beta",
+      "sha256": "",
+      "submittedBy": "Nox Studios Ltd",
+      "submittedAt": 1796208900943,
+      "publishedAt": 1796208898827,
+      "status": "pending"
+    }
+  ]
 }
