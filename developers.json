@@ -1,7 +1,24 @@
 {
   "version": 1,
-  "lastUpdated": "1796210402593",
+  "lastUpdated": "1796210524678",
   "developers": [
+    {
+      "username": "shahin0964",
+      "displayName": "Nox Studios Ltd",
+      "studioName": "",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/116569568?v=4",
+      "email": "",
+      "website": "",
+      "location": "",
+      "bio": "",
+      "publicRepos": 10,
+      "isVerified": true,
+      "badgeLevel": "Store Founder",
+      "isBanned": false,
+      "isTrusted": true,
+      "joinedAt": 1796210524678,
+      "lastActiveAt": 1796210524678
+    },
     {
       "username": "MdShahin0962",
       "displayName": "MdShahin0962",
