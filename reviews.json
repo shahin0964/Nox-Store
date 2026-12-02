@@ -1,7 +1,17 @@
 {
   "version": 1,
-  "lastUpdated": "1796210426323",
+  "lastUpdated": "1796210459938",
   "reviews": [
+    {
+      "id": "c0bfc5e1-2597-46b9-af8e-3fb75ff16162",
+      "packageName": "com.nox.store",
+      "deviceId": "b730e029-e489-4998-a9f3-9d5fcd46a757",
+      "userName": "Shahin",
+      "rating": 5,
+      "comment": "nice",
+      "appVersion": "1.0.42",
+      "createdAt": 1796210459938
+    },
     {
       "id": "ccd68c92-8214-40f0-811d-d77615c251aa",
       "packageName": "com.smartmessages.app",
