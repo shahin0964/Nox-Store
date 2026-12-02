@@ -1,5 +1,23 @@
 {
   "version": 1,
-  "lastUpdated": "0",
-  "developers": []
+  "lastUpdated": "1796210402593",
+  "developers": [
+    {
+      "username": "MdShahin0962",
+      "displayName": "MdShahin0962",
+      "studioName": "",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/363944640?v=4",
+      "email": "",
+      "website": "",
+      "location": "",
+      "bio": "",
+      "publicRepos": 0,
+      "isVerified": false,
+      "badgeLevel": "Starter",
+      "isBanned": false,
+      "isTrusted": false,
+      "joinedAt": 1796210402593,
+      "lastActiveAt": 1796210402593
+    }
+  ]
 }
