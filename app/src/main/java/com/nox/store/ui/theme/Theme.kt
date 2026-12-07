@@ -18,75 +18,68 @@ import androidx.core.view.WindowCompat
 import com.nox.store.data.model.AppThemeMode
 
 private val DarkColorScheme = darkColorScheme(
-    primary = NoxPrimary,
-    onPrimary = TextWhite,
-    primaryContainer = NoxPrimaryVariant,
-    onPrimaryContainer = TextWhite,
-    secondary = NoxAccentCyan,
-    onSecondary = NoxBackground,
-    background = NoxBackground,
-    onBackground = TextWhite,
-    surface = NoxSurface,
-    onSurface = TextWhite,
-    surfaceVariant = NoxCard,
-    onSurfaceVariant = TextMuted,
-    surfaceContainerLowest = NoxBackground,
-    surfaceContainerLow = NoxSurface,
-    surfaceContainer = NoxCard,
-    surfaceContainerHigh = NoxCardElevated,
-    surfaceContainerHighest = NoxCardElevated,
-    outline = NoxCardBorder,
-    outlineVariant = NoxCardBorder,
-    tertiary = NoxAccentPink,
-    error = NoxError
+    primary = PlayDarkPrimary,
+    onPrimary = PlayDarkOnPrimary,
+    primaryContainer = PlayDarkSecondaryContainer,
+    onPrimaryContainer = PlayDarkOnSecondaryContainer,
+    secondary = PlayDarkPrimary,
+    onSecondary = PlayDarkOnPrimary,
+    secondaryContainer = PlayDarkSecondaryContainer,
+    onSecondaryContainer = PlayDarkOnSecondaryContainer,
+    tertiary = Color(0xFFA8C7FA),
+    background = PlayDarkBackground,
+    onBackground = PlayDarkOnSurface,
+    surface = PlayDarkBackground,
+    onSurface = PlayDarkOnSurface,
+    surfaceVariant = PlayDarkContainer,
+    onSurfaceVariant = PlayDarkOnSurfaceVariant,
+    surfaceContainerLowest = PlayDarkContainerLowest,
+    surfaceContainerLow = PlayDarkContainerLow,
+    surfaceContainer = PlayDarkContainer,
+    surfaceContainerHigh = PlayDarkContainerHigh,
+    surfaceContainerHighest = PlayDarkContainerHighest,
+    outline = PlayDarkOutline,
+    outlineVariant = PlayDarkOutlineVariant,
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410)
 )
 
-private val AmoledColorScheme = darkColorScheme(
-    primary = NoxPrimary,
-    onPrimary = TextWhite,
-    primaryContainer = NoxPrimaryVariant,
-    onPrimaryContainer = TextWhite,
-    secondary = NoxAccentCyan,
-    onSecondary = AmoledBackground,
+private val AmoledColorScheme = DarkColorScheme.copy(
     background = AmoledBackground,
-    onBackground = TextWhite,
-    surface = AmoledSurface,
-    onSurface = TextWhite,
-    surfaceVariant = AmoledCard,
-    onSurfaceVariant = TextMuted,
+    surface = AmoledBackground,
+    surfaceVariant = Color(0xFF111112),
     surfaceContainerLowest = AmoledBackground,
-    surfaceContainerLow = AmoledBackground,
-    surfaceContainer = AmoledCard,
-    surfaceContainerHigh = AmoledCard,
-    surfaceContainerHighest = AmoledCard,
-    outline = AmoledCardBorder,
-    outlineVariant = AmoledCardBorder,
-    tertiary = NoxAccentPink,
-    error = NoxError
+    surfaceContainerLow = Color(0xFF0A0A0B),
+    surfaceContainer = Color(0xFF111112),
+    surfaceContainerHigh = Color(0xFF1A1B1C),
+    surfaceContainerHighest = Color(0xFF242526)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = NoxPrimary,
-    onPrimary = TextWhite,
-    primaryContainer = Color(0xFFEDE8FF),
-    onPrimaryContainer = Color(0xFF28117A),
-    secondary = Color(0xFF0891B2),
-    onSecondary = TextWhite,
-    background = LightBackground,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightCard,
-    onSurfaceVariant = LightTextSecondary,
-    surfaceContainerLowest = LightSurface,
-    surfaceContainerLow = LightBackground,
-    surfaceContainer = LightCard,
-    surfaceContainerHigh = LightCardElevated,
-    surfaceContainerHighest = LightCardElevated,
-    outline = LightCardBorder,
-    outlineVariant = LightCardBorder,
-    tertiary = Color(0xFFE11D74),
-    error = Color(0xFFE11D48)
+    onPrimary = Color.White,
+    primaryContainer = PlayLightSecondaryContainer,
+    onPrimaryContainer = PlayLightOnSecondaryContainer,
+    secondary = NoxPrimary,
+    onSecondary = Color.White,
+    secondaryContainer = PlayLightSecondaryContainer,
+    onSecondaryContainer = PlayLightOnSecondaryContainer,
+    tertiary = Color(0xFF0B57D0),
+    background = PlayLightBackground,
+    onBackground = PlayLightOnSurface,
+    surface = PlayLightBackground,
+    onSurface = PlayLightOnSurface,
+    surfaceVariant = PlayLightContainer,
+    onSurfaceVariant = PlayLightOnSurfaceVariant,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = PlayLightContainerLow,
+    surfaceContainer = PlayLightContainer,
+    surfaceContainerHigh = PlayLightContainerHigh,
+    surfaceContainerHighest = PlayLightContainerHighest,
+    outline = PlayLightOutline,
+    outlineVariant = PlayLightOutlineVariant,
+    error = Color(0xFFB3261E),
+    onError = Color.White
 )
 
 @Composable
@@ -120,10 +113,7 @@ fun NoxStoreTheme(
                     dynamicDark
                 }
             } else {
-                dynamicLightColorScheme(context).copy(
-                    background = LightBackground,
-                    surface = LightSurface
-                )
+                dynamicLightColorScheme(context)
             }
         }
         themeMode == AppThemeMode.AMOLED -> AmoledColorScheme

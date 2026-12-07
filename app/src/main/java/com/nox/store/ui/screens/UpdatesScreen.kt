@@ -74,7 +74,7 @@ fun UpdatesScreen(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val pendingUpdates = apps.filter { it.hasUpdate }
+    val pendingUpdates = apps.filter { it.hasUpdate && it.isCompatible }
     val upToDateApps = apps.filter { it.isInstalled && !it.hasUpdate }
     val totalUpdateBytes = pendingUpdates.sumOf { it.sizeBytes }
 

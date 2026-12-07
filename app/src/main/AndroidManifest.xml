@@ -57,11 +57,17 @@
         <!-- Receiver for PackageInstaller session results (Android 12+ silent install callbacks) -->
         <receiver
             android:name=".data.repository.InstallStatusReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.nox.store.ACTION_INSTALL_STATUS" />
             </intent-filter>
         </receiver>
+
+        <!-- WorkManager foreground worker for large background update downloads (Android 14+ needs a type) -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- FileProvider for APK installation fallback -->
         <provider

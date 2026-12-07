@@ -9,13 +9,22 @@ async function enrichAppFromGitHub(app, ghHeaders) {
   if (!repo) return app;
 
   try {
-    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    // /releases/latest never returns pre-releases, so Beta apps would get the old stable APK.
+    const isBeta = String(app.releaseTrack || '').toLowerCase() === 'beta';
+    const url = isBeta
+      ? `https://api.github.com/repos/${repo}/releases?per_page=5`
+      : `https://api.github.com/repos/${repo}/releases/latest`;
+    const res = await fetch(url, {
       headers: ghHeaders,
       cache: 'no-store',
     });
     if (!res.ok) return app;
 
-    const rel = await res.json();
+    const payload = await res.json();
+    const rel = isBeta
+      ? (Array.isArray(payload) ? payload.find((r) => !r.draft) : null)
+      : payload;
+    if (!rel) return app;
     const tag = String(rel.tag_name || '').replace(/^v/i, '').trim();
     const assets = Array.isArray(rel.assets) ? rel.assets : [];
 
@@ -32,8 +41,10 @@ async function enrichAppFromGitHub(app, ghHeaders) {
       .map((l) => l.replace(/^[\*\-]\s*/, '').trim())
       .filter(Boolean);
 
-    const parsedCode = tag ? Number(tag.split('.').pop()) : NaN;
-    const nextCode = Number.isFinite(parsedCode) && parsedCode > 0 ? parsedCode : app.latestVersionCode;
+    // NOTE: the tag (v1.0.12) is NOT the APK's versionCode. Guessing it from the tag made the
+    // app think an update was always available (endless re-download). The client reads the
+    // real versionCode from the APK, so keep the catalog value here.
+    const nextCode = app.latestVersionCode;
 
     let sha256 = app.sha256 || '';
     if (apkAsset) {

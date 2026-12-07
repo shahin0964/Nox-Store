@@ -36,6 +36,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
@@ -79,7 +87,16 @@ import com.nox.store.R
 import com.nox.store.data.model.AppThemeMode
 import com.nox.store.data.model.DeveloperProfile
 import com.nox.store.data.model.StoreSettings
+import com.nox.store.NoxStoreApp
+import com.nox.store.data.model.AppItem
+import com.nox.store.data.repository.DevLog
 import com.nox.store.data.repository.InstallerManager
+import com.nox.store.data.repository.ReleaseTracker
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.font.FontFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.nox.store.ui.components.AppIcon
 import com.nox.store.ui.components.ScreenHeader
 import com.nox.store.ui.theme.NoxAccentPink
@@ -93,6 +110,7 @@ private enum class SettingsPage {
     APPEARANCE,
     AUTO_UPDATE,
     DEVELOPER,
+    DEV_OPTIONS,
     ABOUT
 }
 
@@ -230,6 +248,14 @@ fun SettingsScreen(
                                         onClick = { currentPage = SettingsPage.DEVELOPER }
                                     )
                                 }
+                                CardDivider()
+                                SettingsNavRow(
+                                    icon = Icons.Rounded.Build,
+                                    iconTint = NoxWarning,
+                                    title = "Developer options",
+                                    subtitle = "Update engine, diagnostics, logs & cache",
+                                    onClick = { currentPage = SettingsPage.DEV_OPTIONS }
+                                )
                                 CardDivider()
                                 SettingsNavRow(
                                     icon = Icons.Rounded.Info,
@@ -377,6 +403,15 @@ fun SettingsScreen(
                                 )
                                 CardDivider()
                                 SettingSwitchRow(
+                                    icon = Icons.Rounded.Science,
+                                    iconTint = NoxWarning,
+                                    title = "Auto-update Beta apps",
+                                    subtitle = "Also install new Beta releases automatically",
+                                    checked = settings.autoUpdateBeta,
+                                    onCheckedChange = { updateSettings(settings.copy(autoUpdateBeta = it)) }
+                                )
+                                CardDivider()
+                                SettingSwitchRow(
                                     icon = Icons.Rounded.Wifi,
                                     iconTint = NoxUpdateBlue,
                                     title = stringResource(R.string.settings_wifi),
@@ -414,7 +449,11 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "After an app is installed once through Nox Store, later updates can install silently on Android 12+. If Play Protect blocks an install, turn off \"Scan apps with Play Protect\" in the Play Store settings.",
+                                    text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        "Your phone (${AppItem.androidVersionLabel(Build.VERSION.SDK_INT)}) supports silent updates. Apps installed through Nox Store update automatically in the background. Apps first installed from somewhere else need one tap the first time. If Play Protect blocks an install, turn off \"Scan apps with Play Protect\" in the Play Store settings."
+                                    } else {
+                                        "Your phone (${AppItem.androidVersionLabel(Build.VERSION.SDK_INT)}) does not allow silent installs. Updates are downloaded automatically in the background and you get a \"Tap to install\" notification."
+                                    },
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp,
                                     color = colorScheme.onSurfaceVariant
@@ -423,6 +462,14 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            SettingsPage.DEV_OPTIONS -> {
+                DeveloperOptionsPage(
+                    settings = settings,
+                    onSettingsChanged = updateSettings,
+                    onBack = { currentPage = SettingsPage.MAIN }
+                )
             }
 
             SettingsPage.DEVELOPER -> {
@@ -905,5 +952,288 @@ private fun SettingSwitchRow(
                 uncheckedBorderColor = colorScheme.outline
             )
         )
+    }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Developer options
+// ---------------------------------------------------------------------------------------------
+
+private fun installerOf(context: android.content.Context, pkg: String): String {
+    return try {
+        val pm = context.packageManager
+        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            pm.getInstallSourceInfo(pkg).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstallerPackageName(pkg)
+        }
+        when (installer) {
+            null -> "Unknown / file"
+            context.packageName -> "Nox Store ✓"
+            "com.android.vending" -> "Play Store"
+            "com.google.android.packageinstaller", "com.android.packageinstaller" -> "Package installer"
+            else -> installer
+        }
+    } catch (_: Exception) {
+        "Unknown"
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> "${bytes / 1024} KB"
+    else -> "$bytes B"
+}
+
+@Composable
+private fun DeveloperOptionsPage(
+    settings: StoreSettings,
+    onSettingsChanged: (StoreSettings) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val app = NoxStoreApp.instance
+    val apps by app.appsRepository.apps.collectAsState()
+
+    var refreshTick by remember { mutableStateOf(0) }
+    var toast by remember { mutableStateOf<String?>(null) }
+
+    val cacheSize = remember(refreshTick) { app.downloadManager.apkCacheSize() }
+    val tracked = remember(refreshTick) { ReleaseTracker.entryCount(context) }
+    val lastCheck = remember(refreshTick) { DevLog.lastAutoCheck(context) }
+    val logLines = remember(refreshTick) { DevLog.lines(context) }
+    val sdk = Build.VERSION.SDK_INT
+    val silent = sdk >= Build.VERSION_CODES.S
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsSubHeader(title = "Developer options", onBackClick = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp)
+        ) {
+            // ---- Device & engine status
+            item {
+                SettingsGroupTitle("Device & update engine")
+                SettingsCard {
+                    val lastText = if (lastCheck.first > 0L) {
+                        SimpleDateFormat("dd MMM, HH:mm", Locale.US).format(Date(lastCheck.first)) +
+                            " • " + lastCheck.second
+                    } else {
+                        "Never"
+                    }
+                    DevInfoRow(Icons.Rounded.PhoneAndroid, "Android", "${AppItem.androidVersionLabel(sdk)} (API $sdk) • ${Build.MANUFACTURER} ${Build.MODEL}")
+                    CardDivider()
+                    DevInfoRow(
+                        Icons.Rounded.SystemUpdate, "Silent install",
+                        if (silent) "Supported (Android 12+)" else "Not supported — tap-to-install notifications"
+                    )
+                    CardDivider()
+                    DevInfoRow(
+                        Icons.Rounded.Security, "Install permission",
+                        if (InstallerManager.canInstallPackages(context)) "Granted" else "Missing — updates can't install"
+                    )
+                    CardDivider()
+                    DevInfoRow(Icons.Rounded.History, "Last auto-check", lastText)
+                    CardDivider()
+                    DevInfoRow(Icons.Rounded.Terminal, "Tracked releases", "$tracked APK(s) with verified versionCode • cache ${formatBytes(cacheSize)}")
+                }
+            }
+
+            // ---- Actions
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                SettingsGroupTitle("Actions")
+                SettingsCard {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = NoxUpdateBlue,
+                        title = "Run update check now",
+                        subtitle = "Checks every app and installs available updates",
+                        onClick = {
+                            AutoUpdateWorker.runNow(context)
+                            toast = "Update check started — see the log below"
+                            refreshTick++
+                        }
+                    )
+                    CardDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Sync,
+                        iconTint = colorScheme.primary,
+                        title = "Refresh catalog",
+                        subtitle = "Re-download apps.json and GitHub releases",
+                        onClick = {
+                            app.appsRepository.fetchRemoteCentralRegistry()
+                            app.appsRepository.syncAllFromGitHub()
+                            toast = "Catalog refresh started"
+                        }
+                    )
+                    CardDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Delete,
+                        iconTint = NoxWarning,
+                        title = "Clear APK cache",
+                        subtitle = "Delete downloaded APK files (${formatBytes(cacheSize)})",
+                        onClick = {
+                            val freed = app.downloadManager.clearApkCache()
+                            toast = "Freed ${formatBytes(freed)}"
+                            refreshTick++
+                        }
+                    )
+                    CardDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.BugReport,
+                        iconTint = NoxAccentPink,
+                        title = "Reset update detection",
+                        subtitle = "Forget verified versionCodes & failed-install back-off",
+                        onClick = {
+                            ReleaseTracker.reset(context)
+                            app.appsRepository.refreshInstalledStatus()
+                            DevLog.log(context, "DevOptions", "Update detection reset")
+                            toast = "Update detection reset"
+                            refreshTick++
+                        }
+                    )
+                }
+                toast?.let {
+                    Text(
+                        text = it,
+                        fontSize = 12.sp,
+                        color = NoxInstallGreen,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // ---- Toggles
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                SettingsGroupTitle("Behaviour")
+                SettingsCard {
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Science,
+                        iconTint = NoxWarning,
+                        title = "Auto-update Beta apps",
+                        subtitle = "Include Beta-track releases in background updates",
+                        checked = settings.autoUpdateBeta,
+                        onCheckedChange = { onSettingsChanged(settings.copy(autoUpdateBeta = it)) }
+                    )
+                    CardDivider()
+                    SettingSwitchRow(
+                        icon = Icons.Rounded.Code,
+                        iconTint = NoxUpdateBlue,
+                        title = "Show technical details",
+                        subtitle = "Package, real versionCode and installer on app pages",
+                        checked = settings.developerMode,
+                        onCheckedChange = { onSettingsChanged(settings.copy(developerMode = it)) }
+                    )
+                }
+            }
+
+            // ---- Installed apps diagnostics
+            val installed = apps.filter { it.isInstalled }
+            if (installed.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    SettingsGroupTitle("Installed apps (${installed.size})")
+                    SettingsCard {
+                        installed.forEachIndexed { index, item ->
+                            if (index > 0) CardDivider()
+                            val real = item.resolvedApkVersionCode?.toString() ?: "not verified yet"
+                            val status = when {
+                                !item.isCompatible -> "⚠ needs ${item.minAndroidLabel}"
+                                item.hasUpdate -> "Update → ${item.latestVersionName}"
+                                else -> "Up to date"
+                            }
+                            DevInfoRow(
+                                icon = if (item.hasUpdate) Icons.Rounded.SystemUpdate else Icons.Rounded.CheckCircle,
+                                title = item.name + if (item.isBeta) "  • BETA" else "",
+                                value = "${item.packageName}\n" +
+                                    "Installed ${item.installedVersionName} (${item.installedVersionCode}) • release APK code: $real\n" +
+                                    "Installer: ${installerOf(context, item.packageName)} • $status" +
+                                    if (ReleaseTracker.failureCount(context, item) > 0) {
+                                        " • failed ${ReleaseTracker.failureCount(context, item)}x"
+                                    } else "",
+                                mono = true
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---- Event log
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                SettingsGroupTitle("Event log")
+                SettingsCard {
+                    if (logLines.isEmpty()) {
+                        Text(
+                            text = "No events yet.",
+                            fontSize = 12.sp,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    } else {
+                        Text(
+                            text = logLines.take(40).joinToString("\n"),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                    CardDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = NoxUpdateBlue,
+                        title = "Reload log",
+                        subtitle = "Show the newest events",
+                        onClick = { refreshTick++ }
+                    )
+                    CardDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Delete,
+                        iconTint = NoxWarning,
+                        title = "Clear log",
+                        subtitle = "Remove all events",
+                        onClick = {
+                            DevLog.clear(context)
+                            refreshTick++
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DevInfoRow(icon: ImageVector, title: String, value: String, mono: Boolean = false) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        IconBadge(icon = icon, tint = colorScheme.primary)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(color = colorScheme.onSurface)
+            )
+            Text(
+                text = value,
+                fontSize = if (mono) 11.sp else 12.sp,
+                lineHeight = 16.sp,
+                fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+                color = colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

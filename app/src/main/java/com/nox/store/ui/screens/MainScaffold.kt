@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.nox.store.ui.play.PlayAccountDialog
+import com.nox.store.ui.play.PlayBrowseScreen
+import com.nox.store.ui.play.PlaySearchScreen
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -84,11 +93,13 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import com.nox.store.ui.theme.NoxAccentPink
 
-enum class StoreTab(@StringRes val titleRes: Int, val icon: ImageVector) {
-    HOME(R.string.tab_apps, Icons.Rounded.Apps),
-    UPDATES(R.string.tab_updates, Icons.Rounded.SystemUpdate),
-    DOWNLOADS(R.string.tab_downloads, Icons.Rounded.Download),
-    SETTINGS(R.string.tab_settings, Icons.Rounded.Settings)
+enum class StoreTab(val label: String, val icon: ImageVector, val inBottomBar: Boolean) {
+    GAMES("Games", Icons.Rounded.SportsEsports, true),
+    APPS("Apps", Icons.Rounded.Apps, true),
+    SEARCH("Search", Icons.Rounded.Search, true),
+    UPDATES("Updates", Icons.Rounded.SystemUpdate, true),
+    DOWNLOADS("Downloads", Icons.Rounded.Download, false),
+    SETTINGS("Settings", Icons.Rounded.Settings, false)
 }
 
 @Composable
@@ -114,7 +125,8 @@ fun MainScaffold(
     val wishlist by userPrefsRepository.wishlist.collectAsState()
     val recentSearches by userPrefsRepository.recentSearches.collectAsState()
 
-    var currentTab by remember { mutableStateOf(StoreTab.HOME) }
+    var currentTab by remember { mutableStateOf(StoreTab.APPS) }
+    var showAccount by remember { mutableStateOf(false) }
     var selectedAppDetail by remember { mutableStateOf<AppItem?>(null) }
     var showDeveloperStudio by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
@@ -191,6 +203,14 @@ fun MainScaffold(
 
     val updatesCount = apps.count { it.hasUpdate }
 
+    // Play Store behaviour: back from any other tab returns to "Apps" before leaving the app
+    BackHandler(
+        enabled = selectedAppDetail == null && !showDeveloperStudio && !showAdminPanel &&
+            currentTab != StoreTab.APPS
+    ) {
+        currentTab = StoreTab.APPS
+    }
+
     // Intercept back button
     BackHandler(enabled = selectedAppDetail != null || showDeveloperStudio || showAdminPanel) {
         if (showAdminPanel) {
@@ -211,7 +231,14 @@ fun MainScaffold(
                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(launchIntent)
             }
-        } else if (app.isBeta) {
+        } else if (!app.isCompatible) {
+            android.widget.Toast.makeText(
+                context,
+                "${app.name} needs ${app.minAndroidLabel} or newer",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        } else if (app.isBeta && !app.isInstalled) {
+            // Ask once before the first Beta install; Beta updates then flow like normal updates.
             pendingBetaDownloadApp = app
         } else {
             downloadManager.startDownload(
@@ -255,6 +282,26 @@ fun MainScaffold(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    val accountName = developerProfile?.let { p ->
+        p.studioName.ifBlank { p.displayName.ifBlank { "@" + p.username } }
+    } ?: "Nox Store user"
+    val avatarLetter = accountName.removePrefix("@").take(1).ifBlank { "N" }
+
+    if (showAccount) {
+        PlayAccountDialog(
+            name = accountName,
+            subtitle = if (developerProfile != null) "Developer account" else "Not signed in to Developer Studio",
+            avatarLetter = avatarLetter,
+            updatesCount = updatesCount,
+            onDismiss = { showAccount = false },
+            onManageApps = { showAccount = false; currentTab = StoreTab.UPDATES },
+            onDownloads = { showAccount = false; currentTab = StoreTab.DOWNLOADS },
+            onSettings = { showAccount = false; currentTab = StoreTab.SETTINGS },
+            onDeveloperStudio = { showAccount = false; showDeveloperStudio = true },
+            onAbout = { showAccount = false; currentTab = StoreTab.SETTINGS }
         )
     }
 
@@ -348,11 +395,15 @@ fun MainScaffold(
                             onRefresh = {
                                 appsRepository.refreshInstalledStatus()
                                 appsRepository.fetchRemoteCentralRegistry()
+                                appsRepository.syncAllFromGitHub()
                             },
                             onAppClick = { selectedAppDetail = it },
                             onUpdateApp = handleAppAction,
                             onUpdateAll = {
-                                val updates = apps.filter { it.hasUpdate }
+                                val selfPkg = context.packageName
+                                val updates = apps
+                                    .filter { it.hasUpdate && it.isCompatible }
+                                    .sortedBy { if (it.packageName == selfPkg) 1 else 0 } // update Nox Store itself last
                                 updates.forEach { updateApp ->
                                     downloadManager.startDownload(
                                         app = updateApp,
@@ -390,25 +441,40 @@ fun MainScaffold(
                         )
                     }
 
-                    else -> {
-                        HomeScreen(
+                    key.tab == StoreTab.SEARCH -> {
+                        PlaySearchScreen(
                             apps = apps,
                             downloadStates = downloadStates,
                             onAppClick = { selectedAppDetail = it },
                             onAppAction = handleAppAction,
-                            onNavigateToUpdates = { currentTab = StoreTab.UPDATES },
-                            onProfileClick = { showDeveloperStudio = true },
-                            adminNotice = storeNotice,
+                            avatarLetter = avatarLetter,
+                            onAvatarClick = { showAccount = true },
+                            recentSearches = recentSearches,
+                            onSearchSubmitted = { userPrefsRepository.addRecentSearch(it) },
+                            onRemoveRecent = { userPrefsRepository.removeRecentSearch(it) },
+                            onClearRecent = { userPrefsRepository.clearRecentSearches() }
+                        )
+                    }
+
+                    else -> {
+                        PlayBrowseScreen(
+                            isGames = key.tab == StoreTab.GAMES,
+                            allApps = apps,
+                            downloadStates = downloadStates,
+                            onAppClick = { selectedAppDetail = it },
+                            onAppAction = handleAppAction,
+                            onSearchClick = { currentTab = StoreTab.SEARCH },
+                            onAvatarClick = { showAccount = true },
+                            avatarLetter = avatarLetter,
+                            updatesCount = updatesCount,
+                            onOpenUpdates = { currentTab = StoreTab.UPDATES },
                             isRefreshing = isRefreshing,
                             onRefresh = {
                                 appsRepository.refreshInstalledStatus()
                                 appsRepository.fetchRemoteCentralRegistry()
+                                appsRepository.syncAllFromGitHub()
                             },
-                            wishlist = wishlist,
-                            recentSearches = recentSearches,
-                            onSearchSubmitted = { userPrefsRepository.addRecentSearch(it) },
-                            onRemoveRecentSearch = { userPrefsRepository.removeRecentSearch(it) },
-                            onClearRecentSearches = { userPrefsRepository.clearRecentSearches() }
+                            notice = storeNotice
                         )
                     }
                 }
@@ -434,7 +500,7 @@ fun MainScaffold(
 private data class NavKey(
     val level: Int,
     val name: String,
-    val tab: StoreTab = StoreTab.HOME,
+    val tab: StoreTab = StoreTab.APPS,
     val app: AppItem? = null
 )
 
@@ -446,104 +512,54 @@ fun StoreBottomNav(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val pillShape = RoundedCornerShape(32.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    // Google Play style flat Material 3 navigation bar
+    NavigationBar(
+        modifier = modifier,
+        containerColor = colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 14.dp,
-                    shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = 0.35f),
-                    spotColor = Color.Black.copy(alpha = 0.35f)
-                )
-                .clip(pillShape)
-                .background(colorScheme.surfaceContainerHigh)
-                .border(1.dp, colorScheme.outline.copy(alpha = 0.55f), pillShape)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StoreTab.values().forEach { tab ->
-                val isSelected = tab == currentTab
-                val pillColor by animateColorAsState(
-                    targetValue = if (isSelected) colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent,
-                    animationSpec = tween(250),
-                    label = "navPill"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) colorScheme.primary else colorScheme.onSurfaceVariant,
-                    animationSpec = tween(250),
-                    label = "navContent"
-                )
-                val pillWidth by animateDpAsState(
-                    targetValue = if (isSelected) 58.dp else 38.dp,
-                    animationSpec = tween(250),
-                    label = "navPillWidth"
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onTabSelected(tab) }
-                        .padding(vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(pillWidth)
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(pillColor),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (tab == StoreTab.UPDATES && updatesCount > 0) {
-                                    Badge(
-                                        containerColor = NoxAccentPink,
-                                        contentColor = Color.White
-                                    ) {
-                                        Text(
-                                            text = if (updatesCount > 99) "99+" else "$updatesCount",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+        StoreTab.entries.filter { it.inBottomBar }.forEach { tab ->
+            val selected = tab == currentTab ||
+                (tab == StoreTab.UPDATES && (currentTab == StoreTab.DOWNLOADS))
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onTabSelected(tab) },
+                icon = {
+                    BadgedBox(
+                        badge = {
+                            if (tab == StoreTab.UPDATES && updatesCount > 0) {
+                                Badge(
+                                    containerColor = colorScheme.error,
+                                    contentColor = colorScheme.onError
+                                ) {
+                                    Text(
+                                        text = if (updatesCount > 99) "99+" else "$updatesCount",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = stringResource(tab.titleRes),
-                                tint = contentColor,
-                                modifier = Modifier.size(21.dp)
-                            )
                         }
+                    ) {
+                        Icon(imageVector = tab.icon, contentDescription = tab.label)
                     }
-
-                    Spacer(modifier = Modifier.height(3.dp))
-
+                },
+                label = {
                     Text(
-                        text = stringResource(tab.titleRes),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        softWrap = false,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor
+                        text = tab.label,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                     )
-                }
-            }
+                },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = colorScheme.onSecondaryContainer,
+                    selectedTextColor = colorScheme.onSurface,
+                    indicatorColor = colorScheme.secondaryContainer,
+                    unselectedIconColor = colorScheme.onSurfaceVariant,
+                    unselectedTextColor = colorScheme.onSurfaceVariant
+                )
+            )
         }
     }
 }

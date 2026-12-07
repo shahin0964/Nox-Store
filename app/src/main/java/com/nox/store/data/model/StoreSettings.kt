@@ -16,5 +16,9 @@ data class StoreSettings(
     val autoUpdateIntervalHours: Long = 12L,
     val darkTheme: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val dynamicColors: Boolean = false
+    val dynamicColors: Boolean = false,
+    /** Also auto-update apps published on the Beta track. */
+    val autoUpdateBeta: Boolean = true,
+    /** Unlocks Settings → Developer options (tap version 7 times). */
+    val developerMode: Boolean = false
 )

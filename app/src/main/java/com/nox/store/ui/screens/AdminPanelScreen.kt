@@ -348,7 +348,7 @@ fun AdminPanelScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(colorScheme.surfaceVariant)
-                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                                     .padding(14.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -587,7 +587,7 @@ fun AdminPanelScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(colorScheme.surfaceVariant)
-                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(14.dp))
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -823,7 +823,7 @@ fun AdminPanelScreen(
                                             .weight(1f)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(colorScheme.background)
-                                            .border(1.dp, colorScheme.outline, RoundedCornerShape(10.dp))
+                                            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                                             .clickable {
                                                 scope.launch {
                                                     adminRepository.dismissAppReport(report.id, ownerToken)
@@ -926,7 +926,7 @@ fun AdminOverviewSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(colorScheme.surfaceVariant)
-                .border(1.dp, colorScheme.outline, RoundedCornerShape(18.dp))
+                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(18.dp))
                 .clickable { onOpenNoticeEditor() }
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1002,7 +1002,7 @@ fun AdminAppRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1060,7 +1060,7 @@ fun AdminDevBadgeCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {
         Column {
@@ -1260,7 +1260,7 @@ fun AdminBroadcastSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                         .clickable(enabled = !isPublishing) { onClearNotice() }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {

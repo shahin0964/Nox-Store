@@ -547,8 +547,15 @@ class AppsRepository(private val context: Context) {
         val changelog = mutableListOf<String>()
 
         try {
+            // GitHub's /releases/latest never returns pre-releases, so Beta apps would get the
+            // old stable APK. For Beta, take the newest non-draft release (pre-release included).
+            val releaseUrl = if (baseApp.isBeta) {
+                "https://api.github.com/repos/$repo/releases?per_page=5"
+            } else {
+                "https://api.github.com/repos/$repo/releases/latest"
+            }
             val releaseReq = Request.Builder()
-                .url("https://api.github.com/repos/$repo/releases/latest")
+                .url(releaseUrl)
                 .header("User-Agent", "NoxStore/1.0.0")
                 .apply { if (!devToken.isNullOrBlank()) header("Authorization", "Bearer $devToken") }
                 .build()
@@ -556,16 +563,24 @@ class AppsRepository(private val context: Context) {
             client.newCall(releaseReq).execute().use { response ->
                 if (response.isSuccessful) {
                     val body = response.body?.string() ?: ""
-                    val json = JSONObject(body)
+                    val json: JSONObject = if (baseApp.isBeta) {
+                        val arr = JSONArray(body)
+                        var picked: JSONObject? = null
+                        for (r in 0 until arr.length()) {
+                            val rel = arr.getJSONObject(r)
+                            if (!rel.optBoolean("draft", false)) { picked = rel; break }
+                        }
+                        picked ?: return@use
+                    } else {
+                        JSONObject(body)
+                    }
 
                     val tagName = cleanOpt(json, "tag_name", "").removePrefix("v")
                     if (tagName.isNotBlank()) {
                         latestVersionName = tagName
-                        val parts = tagName.split(".")
-                        val parsedCode = parts.lastOrNull()?.toIntOrNull()
-                        if (parsedCode != null) {
-                            latestVersionCode = parsedCode
-                        }
+                        // NOTE: the tag is NOT the APK versionCode (v1.0.12 != versionCode 12).
+                        // Deriving it here caused endless re-downloads. The real code is read
+                        // from the APK after download (ReleaseTracker); until then we compare names.
                     }
 
                     val releaseBody = cleanOpt(json, "body", "")
@@ -641,7 +656,10 @@ class AppsRepository(private val context: Context) {
         )
     }
 
-    private fun detectInstalledVersion(app: AppItem): AppItem {
+    private fun detectInstalledVersion(app: AppItem): AppItem =
+        ReleaseTracker.annotate(context, detectInstalledVersionRaw(app))
+
+    private fun detectInstalledVersionRaw(app: AppItem): AppItem {
         val pm = context.packageManager
         // 1. Try exact package name
         try {

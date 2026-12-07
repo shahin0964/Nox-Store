@@ -602,7 +602,7 @@ fun DeveloperStudioScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.background)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(12.dp))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                         .clickable { showDeveloperProfileSheet = true }
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -655,7 +655,7 @@ fun DeveloperStudioScreen(
                                     .width(80.dp)
                                     .height(140.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .border(1.dp, colorScheme.outline, RoundedCornerShape(10.dp)),
+                                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
                                 contentScale = ContentScale.Crop
                             )
                         }
@@ -1359,7 +1359,7 @@ fun DeveloperProfileCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(20.dp))
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(20.dp))
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1471,7 +1471,7 @@ fun DeveloperProfileCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(colorScheme.background)
-                    .border(1.dp, colorScheme.outline, RoundedCornerShape(12.dp))
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .clickable { onEditProfile() }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1525,7 +1525,7 @@ fun GitHubRepoCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colorScheme.surfaceVariant)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1613,7 +1613,7 @@ fun BasicInputBox(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(colorScheme.background)
-            .border(1.dp, colorScheme.outline, RoundedCornerShape(12.dp))
+            .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {

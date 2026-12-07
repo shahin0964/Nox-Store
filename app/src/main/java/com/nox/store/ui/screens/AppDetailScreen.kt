@@ -309,7 +309,7 @@ fun AppDetailScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(colorScheme.surfaceVariant)
-                                .border(1.dp, colorScheme.outline, RoundedCornerShape(6.dp))
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
@@ -429,7 +429,7 @@ fun AppDetailScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(colorScheme.surfaceVariant)
-                                .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                                 .padding(16.dp)
                         ) {
                             Row(
@@ -576,7 +576,7 @@ fun AppDetailScreen(
                                         .weight(1f)
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(24.dp))
-                                        .border(1.dp, colorScheme.outline, RoundedCornerShape(24.dp))
+                                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(24.dp))
                                         .clickable {
                                             try {
                                                 val intent = Intent(
@@ -650,7 +650,7 @@ fun AppDetailScreen(
                                 .height(310.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(colorScheme.surfaceVariant)
-                                .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                                .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                                 .clickable { selectedScreenshotUrl = url }
                         ) {
                             AsyncImage(
@@ -681,7 +681,7 @@ fun AppDetailScreen(
                         .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                         .padding(16.dp)
                 ) {
                     Row(
@@ -793,7 +793,7 @@ fun AppDetailScreen(
                         .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                         .padding(16.dp)
                 ) {
                     Row(
@@ -889,7 +889,7 @@ fun AppDetailScreen(
                     .padding(horizontal = 20.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(colorScheme.surfaceVariant)
-                    .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                     .padding(16.dp)
             ) {
                 Text(
@@ -904,14 +904,42 @@ fun AppDetailScreen(
 
                 SpecRow(label = "Package Name", value = app.packageName)
                 SpecRow(label = "Version Name", value = app.latestVersionName)
-                SpecRow(label = "Version Code", value = "${app.latestVersionCode}")
+                SpecRow(
+                    label = "Version Code",
+                    value = app.resolvedApkVersionCode?.toString() ?: "${app.latestVersionCode}"
+                )
                 SpecRow(
                     label = "Installed Version",
                     value = if (app.isInstalled) "v${app.installedVersionName} (${app.installedVersionCode})" else "Not Installed"
                 )
-                SpecRow(label = "Minimum Android", value = "Android 8.0 (API ${app.minSdk})")
-                SpecRow(label = "Target Android", value = "Android 15 (API ${app.targetSdk})")
-                SpecRow(label = "Silent Updates", value = "Supported (Android 12–15)")
+                SpecRow(label = "Minimum Android", value = "${app.minAndroidLabel} (API ${app.minSdk})")
+                SpecRow(label = "Target Android", value = "${AppItem.androidVersionLabel(app.targetSdk)} (API ${app.targetSdk})")
+                SpecRow(
+                    label = "This device",
+                    value = if (app.isCompatible) {
+                        "Compatible • ${AppItem.androidVersionLabel(android.os.Build.VERSION.SDK_INT)}"
+                    } else {
+                        "Not compatible • needs ${app.minAndroidLabel}"
+                    }
+                )
+                SpecRow(
+                    label = "Auto Updates",
+                    value = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        "Silent, in background"
+                    } else {
+                        "Downloaded in background, tap to install"
+                    }
+                )
+                if (com.nox.store.NoxStoreApp.instance.settingsRepository.settings.value.developerMode) {
+                    SpecRow(label = "Release track", value = app.releaseTrack)
+                    SpecRow(
+                        label = "Real APK code",
+                        value = app.resolvedApkVersionCode?.toString() ?: "Verified after first download"
+                    )
+                    SpecRow(label = "Update available", value = if (app.hasUpdate) "Yes" else "No")
+                    SpecRow(label = "Download URL", value = app.downloadUrl)
+                    if (app.sha256.isNotBlank()) SpecRow(label = "SHA-256", value = app.sha256)
+                }
                 if (app.githubRepo != null) {
                     SpecRow(label = "Source Repository", value = app.githubRepo)
                 }
@@ -928,7 +956,7 @@ fun AppDetailScreen(
                         .padding(horizontal = 20.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(colorScheme.surfaceVariant)
-                        .border(1.dp, colorScheme.outline, RoundedCornerShape(16.dp))
+                        .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(16.dp))
                         .padding(16.dp)
                 ) {
                     Row(

@@ -20,6 +20,15 @@ class InstallStatusReceiver : BroadcastReceiver() {
         val packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: "app"
         val stateKey = intent.getStringExtra(EXTRA_STATE_KEY) ?: packageName
 
+        val trackedApp = NoxStoreApp.instance.appsRepository.apps.value
+            .firstOrNull { it.packageName == stateKey || it.packageName == packageName }
+        when (status) {
+            PackageInstaller.STATUS_SUCCESS -> trackedApp?.let { ReleaseTracker.clearFailures(context, it) }
+            PackageInstaller.STATUS_PENDING_USER_ACTION, PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
+            else -> trackedApp?.let { ReleaseTracker.recordFailure(context, it) }
+        }
+
+        DevLog.log(context, "Installer", "$packageName → status $status${if (message != null) " ($message)" else ""}")
         Log.d(TAG, "Install status received for $packageName (key=$stateKey): status=$status, message=$message")
 
         when (status) {

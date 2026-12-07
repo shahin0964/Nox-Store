@@ -1,7 +1,10 @@
 package com.nox.store.data.repository
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import com.nox.store.NoxStoreApp
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
 import com.nox.store.worker.NotificationHelper
@@ -248,13 +251,66 @@ class DownloadManager(private val context: Context) {
         }
     }
 
+    /** Installed versionCode of [packageName] on this device, or null. */
+    private fun installedVersionCode(packageName: String): Long? {
+        return try {
+            val pm = context.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(packageName, 0)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun triggerInstall(app: AppItem, apkFile: File, unattended: Boolean) {
+        // Read the real versionCode/minSdk from the APK and remember it for this release.
+        val meta = ReleaseTracker.readApkMeta(context, apkFile)
+        if (meta == null) {
+            apkFile.delete()
+            ReleaseTracker.recordFailure(context, app)
+            updateState(app.packageName, DownloadState.Failed("Downloaded file is not a valid APK"))
+            return
+        }
+        ReleaseTracker.remember(context, app, meta)
+
+        // Compatibility: never try to install an app this Android version can't run.
+        if (meta.minSdk > Build.VERSION.SDK_INT) {
+            val need = AppItem.androidVersionLabel(meta.minSdk)
+            DevLog.log(context, "Install", "${app.name} needs $need — skipped on this device")
+            updateState(app.packageName, DownloadState.Failed("Needs $need or newer"))
+            NoxStoreApp.instance.appsRepository.refreshInstalledStatus()
+            return
+        }
+
+        // Loop guard: same or older build already installed -> nothing to do.
+        val installedPkg = meta.packageName.ifBlank { app.packageName }
+        val installedCode = installedVersionCode(installedPkg)
+        if (installedCode != null && meta.versionCode <= installedCode) {
+            DevLog.log(context, "Install", "${app.name}: APK code ${meta.versionCode} <= installed $installedCode — already up to date, skipped")
+            ReleaseTracker.clearFailures(context, app)
+            updateState(app.packageName, DownloadState.Installed)
+            NotificationHelper.cancelDownloadProgress(context, app.packageName)
+            NoxStoreApp.instance.appsRepository.refreshInstalledStatus()
+            return
+        }
+
         if (!InstallerManager.canInstallPackages(context)) {
             InstallerManager.openInstallPermissionSettings(context)
             updateState(app.packageName, DownloadState.Failed("Enable 'Install unknown apps' for Nox Store, then tap Install"))
             return
         }
 
+        DevLog.log(context, "Install", "${app.name}: installing APK code ${meta.versionCode} (${meta.versionName})")
         updateState(app.packageName, DownloadState.Installing)
         val success = InstallerManager.installApk(
             context = context,
@@ -263,9 +319,24 @@ class DownloadManager(private val context: Context) {
             unattended = unattended
         )
         if (!success) {
+            ReleaseTracker.recordFailure(context, app)
             updateState(app.packageName, DownloadState.Failed("Installation failed to launch"))
         }
     }
+
+    fun isBusy(packageName: String): Boolean = activeJobs[packageName]?.isActive == true
+
+    /** Developer option: delete cached APKs. Returns bytes freed. */
+    fun clearApkCache(): Long {
+        var freed = 0L
+        apkDir.listFiles()?.forEach { f ->
+            freed += f.length()
+            f.delete()
+        }
+        return freed
+    }
+
+    fun apkCacheSize(): Long = apkDir.listFiles()?.sumOf { it.length() } ?: 0L
 
     fun cancelDownload(packageName: String) {
         activeJobs[packageName]?.cancel()
