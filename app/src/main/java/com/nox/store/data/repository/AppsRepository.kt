@@ -11,11 +11,17 @@ import com.nox.store.data.model.StoreNotice
 import com.nox.store.worker.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,11 +33,16 @@ import java.util.concurrent.TimeUnit
 
 class AppsRepository(private val context: Context) {
     private val client = OkHttpClient.Builder()
+        .connectionPool(ConnectionPool(4, 30, TimeUnit.SECONDS))
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val registryMutex = Mutex()
+    private val gitHubSyncMutex = Mutex()
+    @Volatile
+    private var lastGitHubSyncMs: Long = 0L
 
     private val _apps = MutableStateFlow<List<AppItem>>(emptyList())
     val apps: StateFlow<List<AppItem>> = _apps.asStateFlow()
@@ -89,27 +100,30 @@ class AppsRepository(private val context: Context) {
     }
 
     suspend fun fetchRemoteCentralRegistrySync(registryUrl: String = DEFAULT_REGISTRY_URL) = withContext(Dispatchers.IO) {
-        _isRefreshing.value = true
-        try {
-            val backendUrl = if (registryUrl == DEFAULT_REGISTRY_URL && StoreBackendConfig.isConfigured(context)) {
-                "${StoreBackendConfig.getBaseUrl(context)}/api/apps"
-            } else {
-                null
-            }
+        if (registryMutex.isLocked) return@withContext
+        registryMutex.withLock {
+            _isRefreshing.value = true
+            try {
+                val backendUrl = if (registryUrl == DEFAULT_REGISTRY_URL && StoreBackendConfig.isConfigured(context)) {
+                    "${StoreBackendConfig.getBaseUrl(context)}/api/apps"
+                } else {
+                    null
+                }
 
-            val urlsToTry = listOfNotNull(backendUrl, registryUrl)
-            for (targetUrl in urlsToTry) {
-                val fetched = fetchRegistryFromUrl(targetUrl)
-                if (fetched) break
+                val urlsToTry = listOfNotNull(backendUrl, registryUrl)
+                for (targetUrl in urlsToTry) {
+                    val fetched = fetchRegistryFromUrl(targetUrl, isBackendApi = targetUrl == backendUrl)
+                    if (fetched) break
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Central registry fetch note: ${e.message}")
+            } finally {
+                _isRefreshing.value = false
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Central registry fetch note: ${e.message}")
-        } finally {
-            _isRefreshing.value = false
         }
     }
 
-    private suspend fun fetchRegistryFromUrl(url: String): Boolean {
+    private suspend fun fetchRegistryFromUrl(url: String, isBackendApi: Boolean = false): Boolean {
         return try {
             val request = Request.Builder()
                 .url(url)
@@ -128,7 +142,7 @@ class AppsRepository(private val context: Context) {
                     } catch (e: Exception) {
                         Log.w(TAG, "Could not write catalog cache: ${e.message}")
                     }
-                    mergeAndSyncCatalog(parsed)
+                    mergeAndSyncCatalog(parsed, skipGitHubSync = isBackendApi)
                     notifyNewAppsAndUpdatesIfNeeded(parsed)
                     true
                 } else {
@@ -141,7 +155,7 @@ class AppsRepository(private val context: Context) {
         }
     }
 
-    private suspend fun mergeAndSyncCatalog(remoteApps: List<AppItem>) = withContext(Dispatchers.IO) {
+    private suspend fun mergeAndSyncCatalog(remoteApps: List<AppItem>, skipGitHubSync: Boolean = false) = withContext(Dispatchers.IO) {
         val mergedMap = mutableMapOf<String, AppItem>()
 
         // Always put Nox Store base app
@@ -161,8 +175,12 @@ class AppsRepository(private val context: Context) {
 
         _apps.value = mergedMap.values.toList()
 
-        // Sync live GitHub stars, downloads, and release data
-        syncAllFromGitHub()
+        // Backend /api/apps already enriches GitHub metadata; only hit GitHub directly on fallback
+        if (!skipGitHubSync) {
+            syncAllFromGitHub()
+        } else {
+            lastGitHubSyncMs = System.currentTimeMillis()
+        }
     }
 
     /**
@@ -398,33 +416,54 @@ class AppsRepository(private val context: Context) {
      * Direct GitHub Sync Engine
      * Fetches real APK releases, download counts, stars, descriptions, and changelogs from GitHub API
      */
-    fun syncAllFromGitHub() {
+    fun syncAllFromGitHub(force: Boolean = false) {
         scope.launch {
-            syncAllFromGitHubSync()
+            syncAllFromGitHubSync(force = force)
         }
     }
 
-    suspend fun syncAllFromGitHubSync() {
-        _isRefreshing.value = true
-        try {
-            val currentList = _apps.value.toMutableList()
+    suspend fun syncAllFromGitHubSync(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastGitHubSyncMs < 15 * 60_000L) {
+            return
+        }
+        if (gitHubSyncMutex.isLocked) return
+        gitHubSyncMutex.withLock {
+            _isRefreshing.value = true
+            try {
+                val currentList = _apps.value.toMutableList()
+                val indicesToSync = currentList.indices.filter { !currentList[it].githubRepo.isNullOrBlank() }
 
-            for (i in currentList.indices) {
-                val app = currentList[i]
-                val repo = app.githubRepo ?: continue
-                try {
-                    val updatedApp = fetchRepoDetailsFromGitHub(repo, app)
-                    currentList[i] = detectInstalledVersion(updatedApp)
-                    _apps.value = currentList.toList()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error syncing $repo: ${e.message}")
+                // Bounded concurrency (4 at a time) + single StateFlow emission at the end
+                for (batch in indicesToSync.chunked(4)) {
+                    val results = coroutineScope {
+                        batch.map { idx ->
+                            async(Dispatchers.IO) {
+                                val app = currentList[idx]
+                                val repo = app.githubRepo ?: return@async idx to app
+                                val updated = try {
+                                    detectInstalledVersion(fetchRepoDetailsFromGitHub(repo, app))
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Error syncing $repo: ${e.message}")
+                                    app
+                                }
+                                idx to updated
+                            }
+                        }.awaitAll()
+                    }
+                    for ((idx, updatedApp) in results) {
+                        currentList[idx] = updatedApp
+                    }
                 }
+
+                _apps.value = currentList.toList()
+                lastGitHubSyncMs = System.currentTimeMillis()
+                notifyUpdatesIfNeeded()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed syncing from GitHub", e)
+            } finally {
+                _isRefreshing.value = false
             }
-            notifyUpdatesIfNeeded()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed syncing from GitHub", e)
-        } finally {
-            _isRefreshing.value = false
         }
     }
 

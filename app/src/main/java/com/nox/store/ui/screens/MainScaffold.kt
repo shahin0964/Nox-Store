@@ -143,13 +143,13 @@ fun MainScaffold(
     }
 
     // Real-time refresh whenever the user returns to Nox Store (e.g., after uninstalling or installing an app)
-    var lastRemoteSyncMs by remember { mutableStateOf(0L) }
+    var lastRemoteSyncMs by remember { mutableStateOf(System.currentTimeMillis()) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 appsRepository.refreshInstalledStatus()
                 val now = System.currentTimeMillis()
-                if (now - lastRemoteSyncMs > 60_000L) {
+                if (now - lastRemoteSyncMs > 600_000L) {
                     lastRemoteSyncMs = now
                     appsRepository.fetchRemoteCentralRegistry()
                 }
@@ -395,7 +395,7 @@ fun MainScaffold(
                             onRefresh = {
                                 appsRepository.refreshInstalledStatus()
                                 appsRepository.fetchRemoteCentralRegistry()
-                                appsRepository.syncAllFromGitHub()
+                                appsRepository.syncAllFromGitHub(force = true)
                             },
                             onAppClick = { selectedAppDetail = it },
                             onUpdateApp = handleAppAction,
@@ -472,7 +472,7 @@ fun MainScaffold(
                             onRefresh = {
                                 appsRepository.refreshInstalledStatus()
                                 appsRepository.fetchRemoteCentralRegistry()
-                                appsRepository.syncAllFromGitHub()
+                                appsRepository.syncAllFromGitHub(force = true)
                             },
                             notice = storeNotice
                         )

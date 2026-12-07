@@ -163,7 +163,8 @@ fun SettingsScreen(
                 AutoUpdateWorker.schedule(
                     context = context,
                     intervalHours = newSettings.autoUpdateIntervalHours,
-                    wifiOnly = newSettings.wifiOnly
+                    wifiOnly = newSettings.wifiOnly,
+                    replaceExisting = true
                 )
             } else {
                 AutoUpdateWorker.cancel(context)

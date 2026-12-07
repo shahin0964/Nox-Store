@@ -1,6 +1,10 @@
 package com.nox.store
 
 import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.nox.store.data.repository.AdminRepository
 import com.nox.store.data.repository.AppsRepository
 import com.nox.store.data.repository.DeveloperRepository
@@ -11,7 +15,7 @@ import com.nox.store.data.repository.UserPrefsRepository
 import com.nox.store.worker.AutoUpdateWorker
 import com.nox.store.worker.NotificationHelper
 
-class NoxStoreApp : Application() {
+class NoxStoreApp : Application(), ImageLoaderFactory {
 
     lateinit var settingsRepository: SettingsRepository
         private set
@@ -53,9 +57,27 @@ class NoxStoreApp : Application() {
             AutoUpdateWorker.schedule(
                 context = this,
                 intervalHours = settings.autoUpdateIntervalHours,
-                wifiOnly = settings.wifiOnly
+                wifiOnly = settings.wifiOnly,
+                replaceExisting = false
             )
         }
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .memoryCache {
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.15)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(50L * 1024L * 1024L)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .build()
     }
 
     companion object {

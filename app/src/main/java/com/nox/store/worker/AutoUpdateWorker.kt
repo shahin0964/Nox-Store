@@ -57,7 +57,6 @@ class AutoUpdateWorker(
         try {
             appsRepo.refreshInstalledStatus()
             appsRepo.fetchRemoteCentralRegistrySync()
-            appsRepo.syncAllFromGitHubSync()
         } catch (e: Exception) {
             DevLog.log(context, "AutoUpdate", "Catalog refresh failed: ${e.message}")
             DevLog.markAutoCheck(context, "Network error, will retry")
@@ -149,7 +148,12 @@ class AutoUpdateWorker(
         private const val KEY_MANUAL = "manual"
         private const val FOREGROUND_ID = 3001
 
-        fun schedule(context: Context, intervalHours: Long, wifiOnly: Boolean) {
+        fun schedule(
+            context: Context,
+            intervalHours: Long,
+            wifiOnly: Boolean,
+            replaceExisting: Boolean = false
+        ) {
             val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
 
             val constraints = Constraints.Builder()
@@ -165,12 +169,17 @@ class AutoUpdateWorker(
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .build()
 
+            val policy = if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.UPDATE
+            } else {
+                ExistingPeriodicWorkPolicy.KEEP
+            }
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                policy,
                 request
             )
-            Log.i(TAG, "Scheduled auto-update worker every $intervalHours hours (wifiOnly=$wifiOnly)")
+            Log.i(TAG, "Scheduled auto-update worker every $intervalHours hours (wifiOnly=$wifiOnly, replace=$replaceExisting)")
         }
 
         /** Developer option: run an update check right now. */

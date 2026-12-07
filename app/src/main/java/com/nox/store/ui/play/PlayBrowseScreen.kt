@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,8 +75,10 @@ fun PlayBrowseScreen(
     var openCategory by rememberSaveable(isGames) { mutableStateOf<String?>(null) }
     var chartMode by rememberSaveable(isGames) { mutableIntStateOf(0) }
 
-    val apps = allApps.filter { PlayCategories.isGame(it) == isGames }
-    val categories = if (isGames) PlayCategories.games else PlayCategories.apps
+    val apps = remember(allApps, isGames) {
+        allApps.filter { PlayCategories.isGame(it) == isGames }
+    }
+    val categories = remember(isGames) { if (isGames) PlayCategories.games else PlayCategories.apps }
     val label = if (isGames) "games" else "apps"
 
     BackHandler(enabled = openCategory != null) { openCategory = null }
@@ -83,8 +86,10 @@ fun PlayBrowseScreen(
     // ---------------- Category detail page ----------------
     val cat = openCategory
     if (cat != null) {
-        val inCat = apps.filter { PlayCategories.categoryOf(it) == cat }
-            .sortedByDescending { it.realDownloads }
+        val inCat = remember(apps, cat) {
+            apps.filter { PlayCategories.categoryOf(it) == cat }
+                .sortedByDescending { it.realDownloads }
+        }
         Column(modifier = modifier.fillMaxSize().background(cs.background)) {
             PlayBackHeader(title = cat, onBack = { openCategory = null })
             LazyColumn(contentPadding = PaddingValues(bottom = 110.dp)) {
@@ -115,6 +120,39 @@ fun PlayBrowseScreen(
 
     // ---------------- Main browse page ----------------
     val tabs = listOf("For you", "Top charts", "New", "Categories")
+    val charted = remember(apps, chartMode) {
+        when (chartMode) {
+            1 -> apps.sortedByDescending { it.publishedAt }
+            2 -> apps.sortedByDescending { it.realStars }
+            else -> apps.sortedWith(
+                compareByDescending<AppItem> { it.realDownloads }.thenByDescending { it.realStars }
+            )
+        }
+    }
+    val freshNew = remember(apps) { apps.sortedByDescending { it.publishedAt } }
+    val featured = remember(apps) {
+        (apps.filter { it.isFeatured } + apps.filter { it.isNew })
+            .distinctBy { it.packageName }
+            .ifEmpty { apps.sortedByDescending { it.realDownloads }.take(3) }
+    }
+    val recommended = remember(apps) {
+        apps.filterNot { it.isInstalled }.ifEmpty { apps }.take(12)
+    }
+    val freshForYou = remember(apps) {
+        apps.filter { it.publishedAt > 0 }.sortedByDescending { it.publishedAt }
+            .ifEmpty { apps.reversed() }
+            .take(12)
+    }
+    val byCategory = remember(apps) {
+        apps.groupBy { PlayCategories.categoryOf(it) }
+            .entries
+            .sortedByDescending { it.value.size }
+            .take(4)
+            .map { it.key to it.value.sortedByDescending { a -> a.realDownloads }.take(12) }
+    }
+    val suggested = remember(apps) {
+        apps.sortedByDescending { it.realStars }.take(6)
+    }
 
     Column(modifier = modifier.fillMaxSize().background(cs.background)) {
         PlayTopBar(
@@ -151,9 +189,6 @@ fun PlayBrowseScreen(
                                 )
                             }
                         } else {
-                            val featured = (apps.filter { it.isFeatured } + apps.filter { it.isNew })
-                                .distinctBy { it.packageName }
-                                .ifEmpty { apps.sortedByDescending { it.realDownloads }.take(3) }
                             item {
                                 PlaySectionHeader(
                                     title = if (isGames) "Featured games" else "Featured apps",
@@ -171,29 +206,24 @@ fun PlayBrowseScreen(
                             item {
                                 PlayAppRowSection(
                                     title = "Recommended for you",
-                                    apps = apps.filterNot { it.isInstalled }.ifEmpty { apps }.take(12),
+                                    apps = recommended,
                                     onAppClick = onAppClick
                                 )
                             }
                             item {
-                                val fresh = apps.filter { it.publishedAt > 0 }.sortedByDescending { it.publishedAt }
                                 PlayAppRowSection(
                                     title = "New & updated",
-                                    apps = fresh.ifEmpty { apps.reversed() }.take(12),
+                                    apps = freshForYou,
                                     onAppClick = onAppClick,
                                     onMore = { selectedTab = 2 }
                                 )
                             }
                             // "Popular in <Category>" rows, Play-style
-                            val byCategory = apps.groupBy { PlayCategories.categoryOf(it) }
-                                .entries
-                                .sortedByDescending { it.value.size }
-                                .take(4)
                             byCategory.forEach { (catName, catApps) ->
                                 item(key = "row_$catName") {
                                     PlayAppRowSection(
                                         title = "Popular in $catName",
-                                        apps = catApps.sortedByDescending { it.realDownloads }.take(12),
+                                        apps = catApps,
                                         onAppClick = onAppClick,
                                         onMore = { openCategory = catName }
                                     )
@@ -203,7 +233,7 @@ fun PlayBrowseScreen(
                                 PlaySectionHeader(title = "Suggested for you")
                             }
                             items(
-                                apps.sortedByDescending { it.realStars }.take(6),
+                                suggested,
                                 key = { "s_" + it.packageName }
                             ) { app ->
                                 PlayListRow(
@@ -231,13 +261,6 @@ fun PlayBrowseScreen(
                                 }
                             }
                         }
-                        val charted = when (chartMode) {
-                            1 -> apps.sortedByDescending { it.publishedAt }
-                            2 -> apps.sortedByDescending { it.realStars }
-                            else -> apps.sortedWith(
-                                compareByDescending<AppItem> { it.realDownloads }.thenByDescending { it.realStars }
-                            )
-                        }
                         if (charted.isEmpty()) {
                             item { PlayEmpty("Nothing here yet", "Charts appear once $label are published.") }
                         }
@@ -254,7 +277,7 @@ fun PlayBrowseScreen(
 
                     // ================= NEW =================
                     2 -> {
-                        val fresh = apps.sortedByDescending { it.publishedAt }
+                        val fresh = freshNew
                         item {
                             PlaySectionHeader(
                                 title = "New & updated $label",
