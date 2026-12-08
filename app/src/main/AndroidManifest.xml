@@ -63,6 +63,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Foreground service so downloads & updates keep running when the user leaves Nox Store -->
+        <service
+            android:name=".service.DownloadForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- WorkManager foreground worker for large background update downloads (Android 14+ needs a type) -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

@@ -7,6 +7,7 @@ import android.util.Log
 import com.nox.store.NoxStoreApp
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.DownloadState
+import com.nox.store.service.DownloadForegroundService
 import com.nox.store.worker.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,8 @@ class DownloadManager(private val context: Context) {
             Log.d(TAG, "Download already in progress for ${app.packageName}")
             return
         }
+
+        DownloadForegroundService.start(context)
 
         val job = scope.launch {
             try {
