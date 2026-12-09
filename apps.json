@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1796208913279",
+  "lastUpdated": "1796796643982",
   "apps": [
     {
       "id": "nox_store",
@@ -263,6 +263,39 @@
       "releaseTrack": "beta",
       "sha256": "",
       "publishedAt": 1796208913279
+    },
+    {
+      "id": "internet_billing_manager",
+      "packageName": "internet.billing.manager",
+      "name": "INTERNET BILLING MANAGER2",
+      "developer": "Nox Studios Ltd",
+      "developerEmail": "md.shahin0962@gmail.com",
+      "developerWebsite": "",
+      "developerLocation": "Dhaka, Bangladesh",
+      "developerBio": "",
+      "category": "Tools",
+      "summary": "📱 INTERNET BILLING MANAGER (IBM) - v1.0.62",
+      "description": "📱 INTERNET BILLING MANAGER (IBM) - v1.0.62",
+      "iconUrl": "https://raw.githubusercontent.com/shahin0964/INTERNET-BILLING-MANAGER2/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bannerUrl": "",
+      "screenshots": [],
+      "latestVersionCode": 1,
+      "latestVersionName": "1.0.85",
+      "downloadUrl": "https://github.com/shahin0964/INTERNET-BILLING-MANAGER2/releases/download/v1.0.85/IBM-latest.apk",
+      "sizeBytes": 14568220,
+      "githubRepo": "shahin0964/INTERNET-BILLING-MANAGER2",
+      "changelog": [
+        "Published via Nox Developer Studio"
+      ],
+      "minSdk": 26,
+      "targetSdk": 35,
+      "isFeatured": false,
+      "isSelfApp": false,
+      "releaseTrack": "production",
+      "sha256": "",
+      "publishedAt": 1796796643982,
+      "isDevVerified": true,
+      "devBadgeLevel": "Store Founder"
     }
   ]
 }
