@@ -115,25 +115,30 @@ jobs:
               with urllib.request.urlopen(req, timeout=30) as resp:
                   return json.loads(resp.read().decode("utf-8"))
 
-          def find_latest_aab(repo, preferred_name=""):
+          def find_latest_aab(repo, preferred_name="", match_url=""):
               try:
                   rels = gh_get_json(f"https://api.github.com/repos/{repo}/releases?per_page=8")
               except Exception:
-                  return None, 0
+                  return None, 0, ""
               if not isinstance(rels, list):
-                  return None, 0
+                  return None, 0, ""
               for r in rels:
                   if r.get("draft"):
                       continue
+                  tag = str(r.get("tag_name", ""))
                   assets = r.get("assets", [])
+                  if match_url:
+                      for a in assets:
+                          if str(a.get("browser_download_url", "")) == match_url:
+                              return a["browser_download_url"], int(a.get("id", 0)), tag
                   if preferred_name:
                       for a in assets:
                           if str(a.get("name", "")).lower() == preferred_name.lower():
-                              return a["browser_download_url"], int(a.get("id", 0))
+                              return a["browser_download_url"], int(a.get("id", 0)), tag
                   for a in assets:
                       if str(a.get("name", "")).lower().endswith(".aab"):
-                          return a["browser_download_url"], int(a.get("id", 0))
-              return None, 0
+                          return a["browser_download_url"], int(a.get("id", 0)), tag
+              return None, 0, ""
 
           with open("apps.json", "r", encoding="utf-8") as f:
               doc = json.load(f)
@@ -145,23 +150,27 @@ jobs:
                   repo = str(a.get("githubRepo") or "").strip()
                   if not repo or repo == repo_full:
                       continue
-                  url, asset_id = find_latest_aab(repo)
-                  if url and asset_id and asset_id != int(a.get("lastAabAssetId") or 0):
-                      targets.append((repo, url, asset_id, a))
+                  url, asset_id, src_tag = find_latest_aab(repo)
+                  last_id = int(a.get("lastAabAssetId") or 0)
+                  last_tag = str(a.get("lastBuiltReleaseTag") or "").strip()
+                  already_built = (asset_id > 0 and asset_id == last_id) or (src_tag and last_tag and src_tag == last_tag)
+                  if url and not already_built:
+                      targets.append((repo, url, asset_id, src_tag, a))
               if not targets:
                   print("No new .aab updates found across published apps.")
           else:
               existing = next((a for a in apps if str(a.get("githubRepo") or "").lower() == source_repo_input.lower()), None)
               if aab_url_input.lower().startswith("http://") or aab_url_input.lower().startswith("https://"):
-                  targets.append((source_repo_input, aab_url_input, int(time.time()), existing))
+                  _, matched_id, src_tag = find_latest_aab(source_repo_input, match_url=aab_url_input)
+                  targets.append((source_repo_input, aab_url_input, matched_id, src_tag, existing))
               else:
-                  url, asset_id = find_latest_aab(source_repo_input, preferred_name=aab_url_input)
+                  url, asset_id, src_tag = find_latest_aab(source_repo_input, preferred_name=aab_url_input)
                   if not url:
                       raise SystemExit(f"No .aab found in {source_repo_input} releases (input='{aab_url_input}')")
-                  targets.append((source_repo_input, url, asset_id, existing))
+                  targets.append((source_repo_input, url, asset_id, src_tag, existing))
 
           updated_any = False
-          for source_repo, aab_url, asset_id, existing in targets:
+          for source_repo, aab_url, asset_id, src_tag, existing in targets:
               print(f"=== Building {source_repo} from {aab_url} ===")
               shutil.rmtree("/tmp/nox_out", ignore_errors=True)
               os.makedirs("/tmp/nox_out/splits", exist_ok=True)
@@ -291,6 +300,7 @@ jobs:
                   "sizeBytes": splits_size,
                   "githubRepo": source_repo,
                   "lastAabAssetId": asset_id,
+                  "lastBuiltReleaseTag": src_tag,
                   "releaseTrack": track,
                   "publishedAt": int(time.time() * 1000),
               })

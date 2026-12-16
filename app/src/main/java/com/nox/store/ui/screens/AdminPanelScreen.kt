@@ -929,7 +929,7 @@ fun AdminPanelScreen(
                             val statusText = when {
                                 repo.hasNewUpdate -> "NEW AAB UPDATE"
                                 repo.hasAab && !repo.isPublished -> "AAB READY"
-                                repo.hasAab && repo.isPublished -> "UP TO DATE"
+                                repo.hasAab && repo.isPublished -> "RELEASED"
                                 else -> "NO AAB YET"
                             }
                             val statusColor = when {
@@ -1013,13 +1013,14 @@ fun AdminPanelScreen(
                                             )
                                         }
                                     },
-                                    enabled = repo.hasAab && !isBuildingThis,
+                                    enabled = repo.hasAab && (!repo.isPublished || repo.hasNewUpdate) && !isBuildingThis,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         when {
                                             isBuildingThis -> "Starting Build..."
                                             repo.hasNewUpdate -> "Build & Push Update"
+                                            repo.hasAab && repo.isPublished -> "Released (v${repo.publishedVersion.ifBlank { repo.releaseTag.removePrefix("v") }})"
                                             repo.hasAab -> "Build & Push to Store"
                                             else -> "No .aab in Releases"
                                         }

@@ -81,8 +81,16 @@ module.exports = async function handler(req, res) {
           } catch {}
 
           const lastBuiltId = Number(pub?.lastAabAssetId || 0);
+          const lastBuiltTag = String(pub?.lastBuiltReleaseTag || '').trim();
+          const normTag = releaseTag.replace(/^v/i, '').split('-')[0].trim();
+          const normPubVer = String(pub?.latestVersionName || '').replace(/^v/i, '').split('-')[0].trim();
           const hasAab = Boolean(aabUrl);
-          const hasNewUpdate = hasAab && aabAssetId > 0 && aabAssetId !== lastBuiltId;
+          const alreadyBuilt = Boolean(pub) && (
+            (aabAssetId > 0 && aabAssetId === lastBuiltId) ||
+            (releaseTag && lastBuiltTag && releaseTag === lastBuiltTag) ||
+            (normTag && normPubVer && normTag === normPubVer)
+          );
+          const hasNewUpdate = hasAab && Boolean(pub) && !alreadyBuilt;
 
           return {
             fullName,
