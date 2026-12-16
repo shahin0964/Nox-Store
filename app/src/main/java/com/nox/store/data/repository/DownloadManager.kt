@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -115,6 +116,18 @@ class DownloadManager(private val context: Context) {
         autoInstall: Boolean = true,
         unattended: Boolean = true
     ) = withContext(Dispatchers.IO) {
+        if (app.splitsManifestUrl.isNotBlank()) {
+            val deltaHandled = try {
+                executeChangedSplitsUpdate(app, autoInstall, unattended)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Changed-split update failed for ${app.packageName}, falling back: ${e.message}")
+                false
+            }
+            if (deltaHandled) return@withContext
+        }
+
         if (app.splitsUrl.isNotBlank()) {
             val handled = try {
                 executeSplitApksDownloadAndInstall(app, autoInstall, unattended)
@@ -267,6 +280,210 @@ class DownloadManager(private val context: Context) {
                 DownloadState.Failed(e.localizedMessage ?: "Download failed — tap Retry to continue")
             )
         }
+    }
+
+    private fun selectDeviceSplitNames(allNames: List<String>): Set<String> {
+        val deviceAbis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }
+        val densityBucket = when {
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_LOW -> "ldpi"
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_MEDIUM -> "mdpi"
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_TV -> "tvdpi"
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_HIGH -> "hdpi"
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XHIGH -> "xhdpi"
+            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XXHIGH -> "xxhdpi"
+            else -> "xxxhdpi"
+        }
+        val lang = Locale.getDefault().language.lowercase()
+
+        val selectedAbi = deviceAbis.firstOrNull { abi ->
+            allNames.any { it.lowercase().endsWith("-$abi.apk") }
+        }
+        val hasDensity = allNames.any { it.lowercase().endsWith("-$densityBucket.apk") }
+        val fallbackDensity = if (!hasDensity) {
+            listOf("xxhdpi", "xxxhdpi", "xhdpi", "hdpi", "mdpi", "anydpi")
+                .firstOrNull { d -> allNames.any { it.lowercase().endsWith("-$d.apk") } }
+        } else densityBucket
+
+        return allNames.filter { raw ->
+            val name = raw.substringAfterLast('/').lowercase()
+            name.endsWith(".apk") && (
+                name.contains("-master") ||
+                    name == "universal.apk" ||
+                    (selectedAbi != null && name.endsWith("-$selectedAbi.apk")) ||
+                    (fallbackDensity != null && name.endsWith("-$fallbackDensity.apk")) ||
+                    name.endsWith("-$lang.apk") ||
+                    name.endsWith("-en.apk")
+                )
+        }.toSet()
+    }
+
+    /**
+     * Play Store-style partial update: compares each required split APK's SHA-256 against the
+     * splits already installed on this device (`sourceDir` + `splitSourceDirs`). Unchanged splits
+     * are reused locally; ONLY changed splits are downloaded.
+     */
+    private suspend fun executeChangedSplitsUpdate(
+        app: AppItem,
+        autoInstall: Boolean,
+        unattended: Boolean
+    ): Boolean {
+        val manifestReq = Request.Builder()
+            .url(app.splitsManifestUrl)
+            .header("User-Agent", "NoxStore/1.0.0")
+            .build()
+
+        val manifestJson = client.newCall(manifestReq).execute().use { res ->
+            if (!res.isSuccessful) return false
+            res.body?.string()?.let { JSONObject(it) } ?: return false
+        }
+
+        val splitsArr = manifestJson.optJSONArray("splits") ?: return false
+        data class RemoteSplit(val name: String, val sha256: String, val size: Long, val url: String)
+
+        val allRemote = mutableListOf<RemoteSplit>()
+        for (i in 0 until splitsArr.length()) {
+            val o = splitsArr.optJSONObject(i) ?: continue
+            val name = o.optString("name")
+            val sha = o.optString("sha256").lowercase()
+            val url = o.optString("url")
+            val size = o.optLong("size", 0L)
+            if (name.isNotBlank() && sha.length == 64 && url.isNotBlank()) {
+                allRemote.add(RemoteSplit(name, sha, size, url))
+            }
+        }
+        if (allRemote.isEmpty()) return false
+
+        val wantedNames = selectDeviceSplitNames(allRemote.map { it.name })
+        val neededSplits = allRemote.filter { it.name in wantedNames }
+        if (neededSplits.isEmpty()) return false
+
+        // Map SHA-256 -> local File for already-installed base & split APKs on this device
+        val installedBySha = mutableMapOf<String, File>()
+        try {
+            val appInfo = context.packageManager.getApplicationInfo(app.packageName, 0)
+            val localPaths = buildList {
+                appInfo.sourceDir?.let { add(it) }
+                appInfo.splitSourceDirs?.let { addAll(it) }
+            }
+            for (p in localPaths) {
+                val f = File(p)
+                if (f.exists() && f.canRead()) {
+                    installedBySha[sha256Of(f)] = f
+                }
+            }
+        } catch (_: Exception) {}
+
+        val splitsDir = File(apkDir, "splits_${app.packageName}").apply {
+            if (exists()) deleteRecursively()
+            mkdirs()
+        }
+
+        val toDownload = neededSplits.filter { it.sha256 !in installedBySha }
+        val totalDownloadBytes = toDownload.sumOf { it.size }.coerceAtLeast(1L)
+        var downloadedBytes = 0L
+        var lastProgressUpdate = System.currentTimeMillis()
+        var lastNotifUpdate = 0L
+        var bytesSinceLastUpdate = 0L
+
+        if (toDownload.isNotEmpty()) {
+            updateState(app.packageName, DownloadState.Connecting)
+            NotificationHelper.showDownloadProgress(context, app.packageName, app.name, 0, 0L)
+        }
+
+        val finalFiles = mutableListOf<File>()
+        for (split in neededSplits) {
+            val reused = installedBySha[split.sha256]
+            if (reused != null) {
+                val copyTarget = File(splitsDir, split.name)
+                reused.copyTo(copyTarget, overwrite = true)
+                finalFiles.add(copyTarget)
+                Log.i(TAG, "Reused unchanged split ${split.name} (${split.size} bytes saved)")
+                continue
+            }
+
+            val outFile = File(splitsDir, split.name)
+            val req = Request.Builder()
+                .url(split.url)
+                .header("User-Agent", "NoxStore/1.0.0")
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return false
+                val body = res.body ?: return false
+                body.byteStream().use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(32768)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            downloadedBytes += read
+                            bytesSinceLastUpdate += read
+                            val now = System.currentTimeMillis()
+                            val diff = now - lastProgressUpdate
+                            if (diff >= 300) {
+                                val speed = (bytesSinceLastUpdate * 1000L) / diff
+                                val progress = (downloadedBytes.toFloat() / totalDownloadBytes).coerceIn(0f, 1f)
+                                updateState(
+                                    app.packageName,
+                                    DownloadState.Downloading(progress, speed, downloadedBytes, totalDownloadBytes)
+                                )
+                                if (now - lastNotifUpdate >= 700) {
+                                    NotificationHelper.showDownloadProgress(
+                                        context,
+                                        app.packageName,
+                                        app.name,
+                                        (progress * 100).toInt(),
+                                        speed
+                                    )
+                                    lastNotifUpdate = now
+                                }
+                                lastProgressUpdate = now
+                                bytesSinceLastUpdate = 0L
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+            }
+            if (!matchesExpectedHash(outFile, split.sha256)) {
+                outFile.delete()
+                return false
+            }
+            finalFiles.add(outFile)
+        }
+        NotificationHelper.cancelDownloadProgress(context, app.packageName)
+
+        val masterApk = finalFiles.firstOrNull { it.name.contains("master") } ?: finalFiles.firstOrNull() ?: return false
+        updateState(app.packageName, DownloadState.Downloaded(masterApk))
+        if (!autoInstall) return true
+
+        val meta = ReleaseTracker.readApkMeta(context, masterApk) ?: return false
+        ReleaseTracker.remember(context, app, meta)
+        if (meta.minSdk > Build.VERSION.SDK_INT) {
+            val need = AppItem.androidVersionLabel(meta.minSdk)
+            updateState(app.packageName, DownloadState.Failed("Needs $need or newer"))
+            NoxStoreApp.instance.appsRepository.refreshInstalledStatus()
+            return true
+        }
+        val installedCode = installedVersionCode(meta.packageName.ifBlank { app.packageName })
+        if (installedCode != null && meta.versionCode <= installedCode) {
+            ReleaseTracker.clearFailures(context, app)
+            updateState(app.packageName, DownloadState.Installed)
+            NoxStoreApp.instance.appsRepository.refreshInstalledStatus()
+            return true
+        }
+        if (!InstallerManager.canInstallPackages(context)) {
+            InstallerManager.openInstallPermissionSettings(context)
+            updateState(app.packageName, DownloadState.Failed("Enable 'Install unknown apps' for Nox Store, then tap Install"))
+            return true
+        }
+
+        updateState(app.packageName, DownloadState.Installing)
+        val ok = InstallerManager.installSplitApks(context, finalFiles, app.packageName, unattended)
+        if (!ok) {
+            ReleaseTracker.recordFailure(context, app)
+            updateState(app.packageName, DownloadState.Failed("Partial split installation failed"))
+        }
+        return true
     }
 
     private suspend fun executeSplitApksDownloadAndInstall(

@@ -134,6 +134,8 @@ for r in (rels if isinstance(rels, list) else []):
             --overwrite
 
           unzip -p /tmp/nox_out/universal.apks universal.apk > /tmp/nox_out/app-universal.apk
+          mkdir -p /tmp/nox_out/splits
+          unzip -j -o /tmp/nox_out/app-splits.apks "splits/*.apk" -d /tmp/nox_out/splits/
           rm -f /tmp/nox_out/universal.apks /tmp/nox_release.jks
 
       - name: Inspect APK Metadata and Compute Hashes
@@ -164,6 +166,35 @@ for r in (rels if isinstance(rels, list) else []):
           echo "SPLITS_SIZE=$SPLITS_SIZE" >> $GITHUB_ENV
           echo "REL_TAG=$REL_TAG" >> $GITHUB_ENV
 
+          python3 - << 'PY'
+import glob, hashlib, json, os
+
+rel_tag = os.environ["REL_TAG"]
+repo_full = os.environ["GITHUB_REPOSITORY"]
+splits = []
+for path in sorted(glob.glob("/tmp/nox_out/splits/*.apk")):
+    name = os.path.basename(path)
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    splits.append({
+        "name": name,
+        "sha256": h.hexdigest(),
+        "size": os.path.getsize(path),
+        "url": f"https://github.com/{repo_full}/releases/download/{rel_tag}/{name}"
+    })
+
+manifest = {
+    "packageName": os.environ["PKG"],
+    "versionCode": int(os.environ["VCODE"] or 1),
+    "versionName": os.environ["VNAME"] or "1.0.0",
+    "splits": splits
+}
+with open("/tmp/nox_out/splits-manifest.json", "w", encoding="utf-8") as f:
+    json.dump(manifest, f, indent=2)
+PY
+
       - name: Publish Signed APKs to Nox-Store Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -172,11 +203,15 @@ for r in (rels if isinstance(rels, list) else []):
             gh release upload "$REL_TAG" \
               /tmp/nox_out/app-universal.apk \
               /tmp/nox_out/app-splits.apks \
+              /tmp/nox_out/splits-manifest.json \
+              /tmp/nox_out/splits/*.apk \
               --clobber
           else
             gh release create "$REL_TAG" \
               /tmp/nox_out/app-universal.apk \
               /tmp/nox_out/app-splits.apks \
+              /tmp/nox_out/splits-manifest.json \
+              /tmp/nox_out/splits/*.apk \
               --title "${{ inputs.app_name || env.APP_LABEL || env.PKG }} v${VNAME}" \
               --notes "Built & signed by Nox Build Engine from ${{ inputs.source_repo }}"
           fi
@@ -203,6 +238,7 @@ repo_full = os.environ["REPO_FULL"]
 source_repo = os.environ["SOURCE_REPO"]
 univ_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-universal.apk"
 splits_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-splits.apks"
+splits_manifest_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/splits-manifest.json"
 
 with open("apps.json", "r", encoding="utf-8") as f:
     doc = json.load(f)
@@ -237,6 +273,7 @@ entry.update({
     "targetSdk": target_sdk,
     "downloadUrl": univ_url,
     "splitsUrl": splits_url,
+    "splitsManifestUrl": splits_manifest_url,
     "sha256": os.environ["UNIV_SHA"],
     "splitsSha256": os.environ["SPLITS_SHA"],
     "sizeBytes": int(os.environ["SPLITS_SIZE"]),

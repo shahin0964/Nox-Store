@@ -43,6 +43,8 @@ data class AppItem(
     val splitsUrl: String = "",
     /** Optional lowercase hex SHA-256 of the `.apks` archive at [splitsUrl]. */
     val splitsSha256: String = "",
+    /** Optional URL to `splits-manifest.json` for changed-split partial updates. */
+    val splitsManifestUrl: String = "",
     /**
      * Real versionCode read from this release's APK (see ReleaseTracker).
      * When known it is the single source of truth for update detection.

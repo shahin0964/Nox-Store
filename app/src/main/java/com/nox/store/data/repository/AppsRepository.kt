@@ -837,7 +837,8 @@ class AppsRepository(private val context: Context) {
                         publishedAt = obj.optLong("publishedAt", 0L),
                         sha256 = cleanOpt(obj, "sha256", "").lowercase(),
                         splitsUrl = cleanOpt(obj, "splitsUrl", ""),
-                        splitsSha256 = cleanOpt(obj, "splitsSha256", "").lowercase()
+                        splitsSha256 = cleanOpt(obj, "splitsSha256", "").lowercase(),
+                        splitsManifestUrl = cleanOpt(obj, "splitsManifestUrl", "")
                     )
                 )
             }
