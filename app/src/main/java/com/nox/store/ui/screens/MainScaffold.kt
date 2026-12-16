@@ -289,7 +289,7 @@ fun MainScaffold(
         p.studioName.ifBlank { p.displayName.ifBlank { "@" + p.username } }
     } ?: "Nox Store user"
     val avatarLetter = accountName.removePrefix("@").take(1).ifBlank { "N" }
-    val isOwner = adminRepository.isStoreOwner(developerProfile?.username)
+    val isOwner = developerProfile?.username.equals(AdminRepository.OWNER_USERNAME, ignoreCase = true)
 
     if (showAccount) {
         PlayAccountDialog(
