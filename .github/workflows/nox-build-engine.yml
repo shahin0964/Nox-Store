@@ -39,6 +39,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: nox-build-engine-apps-json
+  cancel-in-progress: false
+
 jobs:
   build-from-aab:
     name: Build Signed Split APKs from AAB
@@ -305,9 +309,9 @@ jobs:
           rm -f /tmp/nox_release.jks /tmp/input.aab
           git config user.name "Nox Build Engine"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main || true
           git add apps.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(build-engine): auto-publish signed Split APKs [skip ci]"
+            git pull --rebase -X ours origin main
             git push origin main
           fi
