@@ -74,16 +74,7 @@ jobs:
             echo "Auto-discovering latest .aab asset in $SOURCE_REPO..."
             AAB_URL=$(curl -fsSL -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$SOURCE_REPO/releases?per_page=5" | \
-              python3 -c '
-import sys, json
-rels = json.load(sys.stdin)
-for r in (rels if isinstance(rels, list) else []):
-    if r.get("draft"): continue
-    for a in r.get("assets", []):
-        if str(a.get("name", "")).lower().endswith(".aab"):
-            print(a["browser_download_url"])
-            sys.exit(0)
-')
+              python3 -c 'import sys, json; rels = json.load(sys.stdin); print(next((a["browser_download_url"] for r in (rels if isinstance(rels, list) else []) if not r.get("draft") for a in r.get("assets", []) if str(a.get("name", "")).lower().endswith(".aab")), ""))')
           fi
           if [ -z "$AAB_URL" ]; then
             echo "::error::No .aab found in $SOURCE_REPO releases and no aab_url provided."
@@ -167,33 +158,33 @@ for r in (rels if isinstance(rels, list) else []):
           echo "REL_TAG=$REL_TAG" >> $GITHUB_ENV
 
           python3 - << 'PY'
-import glob, hashlib, json, os
+          import glob, hashlib, json, os
 
-rel_tag = os.environ["REL_TAG"]
-repo_full = os.environ["GITHUB_REPOSITORY"]
-splits = []
-for path in sorted(glob.glob("/tmp/nox_out/splits/*.apk")):
-    name = os.path.basename(path)
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    splits.append({
-        "name": name,
-        "sha256": h.hexdigest(),
-        "size": os.path.getsize(path),
-        "url": f"https://github.com/{repo_full}/releases/download/{rel_tag}/{name}"
-    })
+          rel_tag = os.environ["REL_TAG"]
+          repo_full = os.environ["GITHUB_REPOSITORY"]
+          splits = []
+          for path in sorted(glob.glob("/tmp/nox_out/splits/*.apk")):
+              name = os.path.basename(path)
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              splits.append({
+                  "name": name,
+                  "sha256": h.hexdigest(),
+                  "size": os.path.getsize(path),
+                  "url": f"https://github.com/{repo_full}/releases/download/{rel_tag}/{name}"
+              })
 
-manifest = {
-    "packageName": os.environ["PKG"],
-    "versionCode": int(os.environ["VCODE"] or 1),
-    "versionName": os.environ["VNAME"] or "1.0.0",
-    "splits": splits
-}
-with open("/tmp/nox_out/splits-manifest.json", "w", encoding="utf-8") as f:
-    json.dump(manifest, f, indent=2)
-PY
+          manifest = {
+              "packageName": os.environ["PKG"],
+              "versionCode": int(os.environ["VCODE"] or 1),
+              "versionName": os.environ["VNAME"] or "1.0.0",
+              "splits": splits
+          }
+          with open("/tmp/nox_out/splits-manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          PY
 
       - name: Publish Signed APKs to Nox-Store Release
         env:
@@ -226,71 +217,71 @@ PY
           REPO_FULL: ${{ github.repository }}
         run: |
           python3 - << 'PY'
-import json, os, time
+          import json, os, time
 
-pkg = os.environ["PKG"]
-vcode = int(os.environ["VCODE"])
-vname = os.environ["VNAME"]
-min_sdk = int(os.environ["MIN_SDK"])
-target_sdk = int(os.environ["TARGET_SDK"])
-rel_tag = os.environ["REL_TAG"]
-repo_full = os.environ["REPO_FULL"]
-source_repo = os.environ["SOURCE_REPO"]
-univ_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-universal.apk"
-splits_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-splits.apks"
-splits_manifest_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/splits-manifest.json"
+          pkg = os.environ["PKG"]
+          vcode = int(os.environ["VCODE"])
+          vname = os.environ["VNAME"]
+          min_sdk = int(os.environ["MIN_SDK"])
+          target_sdk = int(os.environ["TARGET_SDK"])
+          rel_tag = os.environ["REL_TAG"]
+          repo_full = os.environ["REPO_FULL"]
+          source_repo = os.environ["SOURCE_REPO"]
+          univ_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-universal.apk"
+          splits_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-splits.apks"
+          splits_manifest_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/splits-manifest.json"
 
-with open("apps.json", "r", encoding="utf-8") as f:
-    doc = json.load(f)
+          with open("apps.json", "r", encoding="utf-8") as f:
+              doc = json.load(f)
 
-apps = doc.get("apps", [])
-existing = next((a for a in apps if a.get("packageName") == pkg), None)
+          apps = doc.get("apps", [])
+          existing = next((a for a in apps if a.get("packageName") == pkg), None)
 
-name = os.environ.get("INPUT_NAME", "").strip() or (existing.get("name") if existing else "") or os.environ.get("APP_LABEL", "").strip() or source_repo.split("/")[-1]
-category = os.environ.get("INPUT_CATEGORY", "").strip() or (existing.get("category") if existing else "Tools")
-track = os.environ.get("INPUT_TRACK", "").strip() or (existing.get("releaseTrack") if existing else "production")
-summary = os.environ.get("INPUT_SUMMARY", "").strip() or (existing.get("summary") if existing else "") or f"Built & signed by Nox Build Engine"
+          name = os.environ.get("INPUT_NAME", "").strip() or (existing.get("name") if existing else "") or os.environ.get("APP_LABEL", "").strip() or source_repo.split("/")[-1]
+          category = os.environ.get("INPUT_CATEGORY", "").strip() or (existing.get("category") if existing else "Tools")
+          track = os.environ.get("INPUT_TRACK", "").strip() or (existing.get("releaseTrack") if existing else "production")
+          summary = os.environ.get("INPUT_SUMMARY", "").strip() or (existing.get("summary") if existing else "") or "Built & signed by Nox Build Engine"
 
-entry = existing if existing else {
-    "id": pkg,
-    "packageName": pkg,
-    "developer": "Nox Studios Ltd.",
-    "isDevVerified": True,
-    "devBadgeLevel": "Official",
-    "iconUrl": "",
-    "screenshots": [],
-    "changelog": ["Signed Split APK build via Nox Build Engine"],
-}
+          entry = existing if existing else {
+              "id": pkg,
+              "packageName": pkg,
+              "developer": "Nox Studios Ltd.",
+              "isDevVerified": True,
+              "devBadgeLevel": "Official",
+              "iconUrl": "",
+              "screenshots": [],
+              "changelog": ["Signed Split APK build via Nox Build Engine"],
+          }
 
-entry.update({
-    "name": name,
-    "category": category,
-    "summary": summary,
-    "description": entry.get("description") or summary,
-    "latestVersionCode": vcode,
-    "latestVersionName": vname,
-    "minSdk": min_sdk,
-    "targetSdk": target_sdk,
-    "downloadUrl": univ_url,
-    "splitsUrl": splits_url,
-    "splitsManifestUrl": splits_manifest_url,
-    "sha256": os.environ["UNIV_SHA"],
-    "splitsSha256": os.environ["SPLITS_SHA"],
-    "sizeBytes": int(os.environ["SPLITS_SIZE"]),
-    "githubRepo": source_repo,
-    "releaseTrack": track,
-    "publishedAt": int(time.time() * 1000),
-})
+          entry.update({
+              "name": name,
+              "category": category,
+              "summary": summary,
+              "description": entry.get("description") or summary,
+              "latestVersionCode": vcode,
+              "latestVersionName": vname,
+              "minSdk": min_sdk,
+              "targetSdk": target_sdk,
+              "downloadUrl": univ_url,
+              "splitsUrl": splits_url,
+              "splitsManifestUrl": splits_manifest_url,
+              "sha256": os.environ["UNIV_SHA"],
+              "splitsSha256": os.environ["SPLITS_SHA"],
+              "sizeBytes": int(os.environ["SPLITS_SIZE"]),
+              "githubRepo": source_repo,
+              "releaseTrack": track,
+              "publishedAt": int(time.time() * 1000),
+          })
 
-if not existing:
-    apps.append(entry)
+          if not existing:
+              apps.append(entry)
 
-doc["apps"] = apps
-doc["lastUpdated"] = str(int(time.time() * 1000))
+          doc["apps"] = apps
+          doc["lastUpdated"] = str(int(time.time() * 1000))
 
-with open("apps.json", "w", encoding="utf-8") as f:
-    json.dump(doc, f, indent=2, ensure_ascii=False)
-PY
+          with open("apps.json", "w", encoding="utf-8") as f:
+              json.dump(doc, f, indent=2, ensure_ascii=False)
+          PY
 
           git config user.name "Nox Build Engine"
           git config user.email "github-actions[bot]@users.noreply.github.com"
