@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797453039968",
+  "lastUpdated": "1797453328823",
   "apps": [
     {
       "id": "nox_store",
@@ -253,13 +253,14 @@
       "isSelfApp": false,
       "releaseTrack": "production",
       "sha256": "156b7b045f5610dd318fce4fdc006f2144a321b975817708db2730b47c623cce",
-      "publishedAt": 1797418302432,
+      "publishedAt": 1797453328823,
       "isDevVerified": true,
       "devBadgeLevel": "Store Founder",
       "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-internet.billing.manager-v1.0.110/app-splits.apks",
       "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-internet.billing.manager-v1.0.110/splits-manifest.json",
       "splitsSha256": "d46171c3a02c960702513211e897e2f35a22dd39ca0c49f32fc29aa1aea7cf1b",
-      "lastAabAssetId": 889834995
+      "lastAabAssetId": 889834995,
+      "lastBuiltReleaseTag": "v1.0.110"
     },
     {
       "id": "com.nox.keyboard",
