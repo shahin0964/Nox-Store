@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797435793179",
+  "lastUpdated": "1797441018612",
   "apps": [
     {
       "id": "nox_store",
@@ -310,9 +310,9 @@
       "splitsSha256": "94ea113e073c56a6482ebd17bef58e1cffea23dbbef747dded92badeb02448d5",
       "sizeBytes": 7814361,
       "githubRepo": "shahin0964/Nox-Keyboard",
-      "lastAabAssetId": 1797435758,
+      "lastAabAssetId": 1797440982,
       "releaseTrack": "production",
-      "publishedAt": 1797435793179
+      "publishedAt": 1797441018612
     }
   ]
 }
