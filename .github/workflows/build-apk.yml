@@ -113,20 +113,48 @@ jobs:
 
       - name: Prepare Release Notes
         run: |
-          echo "## ⚡ Nox Store v${{ env.VERSION_NAME }}" > release_body.md
-          echo "Autonomous App Store for Android with unattended background updates." >> release_body.md
-          echo "" >> release_body.md
-          echo "### 📦 Release Assets" >> release_body.md
-          echo "* **NoxStore-latest.apk**: Universal direct install release build" >> release_body.md
-          echo "* **version.json**: Remote update manifest for Nox Store client" >> release_body.md
-          echo "" >> release_body.md
-          echo "### 📝 Recent Commits" >> release_body.md
-          git log -n 5 --pretty=format:"* %s" >> release_body.md
-          echo "" >> release_body.md
-          echo "" >> release_body.md
-          echo "---" >> release_body.md
-          echo "**Version**: \`v${{ env.VERSION_NAME }}\` (Build #${{ env.VERSION_CODE }})" >> release_body.md
-          echo "**Commit**: [${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})" >> release_body.md
+          PREV_TAG=$(git tag --list "v*" --sort=-v:refname | head -n 1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"%s" || true)
+          else
+            COMMITS=$(git log -n 10 --no-merges --pretty=format:"%s" || true)
+          fi
+          if [ -z "$COMMITS" ]; then
+            COMMITS=$(git log -n 5 --no-merges --pretty=format:"%s" || true)
+          fi
+
+          ADDED=$(echo "$COMMITS" | grep -E "^feat(\(.*\))?:" | sed 's/^/- /' || true)
+          FIXED=$(echo "$COMMITS" | grep -E "^fix(\(.*\))?:" | sed 's/^/- /' || true)
+          UPDATED=$(echo "$COMMITS" | grep -vE "^(feat|fix)(\(.*\))?:" | sed 's/^/- /' || true)
+
+          {
+            echo "## ⚡ Nox Store v${{ env.VERSION_NAME }}"
+            echo "Autonomous App Store for Android with unattended background updates & Nox Build Engine."
+            echo ""
+            if [ -n "$ADDED" ]; then
+              echo "### ✨ Added"
+              echo "$ADDED"
+              echo ""
+            fi
+            if [ -n "$FIXED" ]; then
+              echo "### 🐛 Fixed"
+              echo "$FIXED"
+              echo ""
+            fi
+            if [ -n "$UPDATED" ]; then
+              echo "### 🔄 Updated"
+              echo "$UPDATED"
+              echo ""
+            fi
+            echo "### 📦 Release Assets"
+            echo "* **NoxStore-latest.apk**: Universal direct install release build"
+            echo "* **NoxStore-v${{ env.VERSION_NAME }}.apk**: Versioned release APK"
+            echo "* **version.json**: Remote update manifest for Nox Store client"
+            echo ""
+            echo "---"
+            echo "**Version**: \`v${{ env.VERSION_NAME }}\` (Build #${{ env.VERSION_CODE }})"
+            echo "**Commit**: [${{ github.sha }}](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})"
+          } > release_body.md
 
       - name: Publish GitHub Release
         uses: ncipollo/release-action@v1
