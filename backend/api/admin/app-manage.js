@@ -181,6 +181,38 @@ module.exports = async function handler(req, res) {
       target.isFeatured = !Boolean(target.isFeatured);
     } else if (action === 'remove') {
       appsDoc.apps = apps.filter((a) => a.packageName !== packageName);
+      // Also delete any hosted Nox Build Engine release(s) + tags for this package
+      const token = (process.env.GITHUB_TOKEN || '').trim();
+      if (token) {
+        const ghHeaders = {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'User-Agent': 'NoxStore-Vercel-API/1.0',
+        };
+        try {
+          const relRes = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases?per_page=50`, {
+            headers: ghHeaders,
+            cache: 'no-store',
+          });
+          if (relRes.ok) {
+            const rels = await relRes.json();
+            const prefix = `build-${packageName}-`;
+            for (const rel of (Array.isArray(rels) ? rels : [])) {
+              const tag = String(rel.tag_name || '');
+              if (tag.startsWith(prefix)) {
+                await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases/${rel.id}`, {
+                  method: 'DELETE',
+                  headers: ghHeaders,
+                });
+                await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/refs/tags/${encodeURIComponent(tag)}`, {
+                  method: 'DELETE',
+                  headers: ghHeaders,
+                });
+              }
+            }
+          }
+        } catch {}
+      }
     }
     appsDoc.lastUpdated = String(Date.now());
 
