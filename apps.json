@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797434241662",
+  "lastUpdated": "1797435793179",
   "apps": [
     {
       "id": "nox_store",
@@ -283,6 +283,36 @@
       "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-internet.billing.manager-v1.0.110/splits-manifest.json",
       "splitsSha256": "d46171c3a02c960702513211e897e2f35a22dd39ca0c49f32fc29aa1aea7cf1b",
       "lastAabAssetId": 889834995
+    },
+    {
+      "id": "com.nox.keyboard",
+      "packageName": "com.nox.keyboard",
+      "developer": "Nox Studios Ltd.",
+      "isDevVerified": true,
+      "devBadgeLevel": "Official",
+      "iconUrl": "",
+      "screenshots": [],
+      "changelog": [
+        "Signed Split APK build via Nox Build Engine"
+      ],
+      "name": "Nox-Keyboard",
+      "category": "Tools",
+      "summary": "Built & signed by Nox Build Engine",
+      "description": "Built & signed by Nox Build Engine",
+      "latestVersionCode": 1,
+      "latestVersionName": "0.1.0",
+      "minSdk": 26,
+      "targetSdk": 35,
+      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/app-universal.apk",
+      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/app-splits.apks",
+      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/splits-manifest.json",
+      "sha256": "8d2de1719895ead7ae952e8358e3375d98467c95dc034fee810c8d41524242e5",
+      "splitsSha256": "94ea113e073c56a6482ebd17bef58e1cffea23dbbef747dded92badeb02448d5",
+      "sizeBytes": 7814361,
+      "githubRepo": "shahin0964/Nox-Keyboard",
+      "lastAabAssetId": 1797435758,
+      "releaseTrack": "production",
+      "publishedAt": 1797435793179
     }
   ]
 }
