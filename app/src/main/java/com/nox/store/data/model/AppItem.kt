@@ -54,6 +54,12 @@ data class AppItem(
     val isBeta: Boolean
         get() = releaseTrack.equals("beta", ignoreCase = true)
 
+    val isAlpha: Boolean
+        get() = releaseTrack.equals("alpha", ignoreCase = true)
+
+    val isPreRelease: Boolean
+        get() = isBeta || isAlpha
+
     val isNew: Boolean
         get() {
             if (publishedAt <= 0L) return false

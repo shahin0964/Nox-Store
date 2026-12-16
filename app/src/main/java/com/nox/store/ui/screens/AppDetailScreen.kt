@@ -246,17 +246,18 @@ fun AppDetailScreen(
                                 color = colorScheme.onSurface
                             )
                         )
-                        if (app.isBeta) {
+                        if (app.isBeta || app.isAlpha) {
                             Spacer(modifier = Modifier.width(8.dp))
+                            val badgeColor = if (app.isAlpha) Color(0xFFEF4444) else Color(0xFFF59E0B)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFF59E0B).copy(alpha = 0.2f))
+                                    .background(badgeColor.copy(alpha = 0.2f))
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "BETA",
-                                    color = Color(0xFFF59E0B),
+                                    text = if (app.isAlpha) "ALPHA" else "BETA",
+                                    color = badgeColor,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )

@@ -32,15 +32,18 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nox.store.data.model.AppItem
+import com.nox.store.data.model.OwnerRepoItem
 import com.nox.store.data.model.RegisteredDeveloper
 import com.nox.store.data.model.StoreNotice
 import com.nox.store.data.repository.AdminRepository
@@ -114,6 +118,9 @@ fun AdminPanelScreen(
     var updatingDev by remember { mutableStateOf<String?>(null) }
     var isLoadingReports by remember { mutableStateOf(false) }
     var isLoadingRepos by remember { mutableStateOf(false) }
+    var trackDialogRepo by remember { mutableStateOf<OwnerRepoItem?>(null) }
+    var selectedBuildTrack by remember { mutableStateOf("production") }
+    var buildingRepoFullName by remember { mutableStateOf<String?>(null) }
 
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -925,7 +932,7 @@ fun AdminPanelScreen(
                         }
                     } else if (ownerRepos.isNotEmpty()) {
                         items(ownerRepos, key = { it.fullName }) { repo ->
-                            var isBuildingThis by remember(repo.fullName) { mutableStateOf(false) }
+                            val isBuildingThis = buildingRepoFullName == repo.fullName
                             val statusText = when {
                                 repo.hasNewUpdate -> "NEW AAB UPDATE"
                                 repo.hasAab && !repo.isPublished -> "AAB READY"
@@ -998,20 +1005,8 @@ fun AdminPanelScreen(
                                 }
                                 Button(
                                     onClick = {
-                                        isBuildingThis = true
-                                        scope.launch {
-                                            val res = adminRepository.triggerBuildEngineFromAab(
-                                                sourceRepo = repo.fullName,
-                                                aabUrl = repo.aabUrl,
-                                                appName = repo.publishedAppName.ifBlank { repo.name },
-                                                ownerToken = ownerToken
-                                            )
-                                            isBuildingThis = false
-                                            actionMessage = res.fold(
-                                                onSuccess = { "Build started for ${repo.name}! Check GitHub Actions." },
-                                                onFailure = { "Build failed: ${it.message}" }
-                                            )
-                                        }
+                                        selectedBuildTrack = "production"
+                                        trackDialogRepo = repo
                                     },
                                     enabled = repo.hasAab && (!repo.isPublished || repo.hasNewUpdate) && !isBuildingThis,
                                     modifier = Modifier.fillMaxWidth()
@@ -1159,6 +1154,79 @@ fun AdminPanelScreen(
                 }
             }
         }
+    }
+
+    val targetRepo = trackDialogRepo
+    if (targetRepo != null) {
+        val tracks = listOf(
+            Triple("production", "Full Release (Stable)", "Final stable version for all users"),
+            Triple("beta", "Beta", "Pre-release testing build with BETA badge"),
+            Triple("alpha", "Alpha", "Early internal testing build with ALPHA badge")
+        )
+        AlertDialog(
+            onDismissRequest = { trackDialogRepo = null },
+            title = { Text("Select Release Track") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Choose release type for ${targetRepo.publishedAppName.ifBlank { targetRepo.name }}:",
+                        fontSize = 13.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    tracks.forEach { (value, label, desc) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedBuildTrack = value }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedBuildTrack == value,
+                                onClick = { selectedBuildTrack = value }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(desc, fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val repo = targetRepo
+                        val track = selectedBuildTrack
+                        trackDialogRepo = null
+                        buildingRepoFullName = repo.fullName
+                        scope.launch {
+                            val res = adminRepository.triggerBuildEngineFromAab(
+                                sourceRepo = repo.fullName,
+                                aabUrl = repo.aabUrl,
+                                appName = repo.publishedAppName.ifBlank { repo.name },
+                                releaseTrack = track,
+                                ownerToken = ownerToken
+                            )
+                            buildingRepoFullName = null
+                            actionMessage = res.fold(
+                                onSuccess = { "Build started ($track) for ${repo.name}! Check GitHub Actions." },
+                                onFailure = { "Build failed: ${it.message}" }
+                            )
+                        }
+                    }
+                ) {
+                    Text("Start Build & Push")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { trackDialogRepo = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -1441,6 +1509,79 @@ fun AdminDevBadgeCard(
                 }
             }
         }
+    }
+
+    val targetRepo = trackDialogRepo
+    if (targetRepo != null) {
+        val tracks = listOf(
+            Triple("production", "Full Release (Stable)", "Final stable version for all users"),
+            Triple("beta", "Beta", "Pre-release testing build with BETA badge"),
+            Triple("alpha", "Alpha", "Early internal testing build with ALPHA badge")
+        )
+        AlertDialog(
+            onDismissRequest = { trackDialogRepo = null },
+            title = { Text("Select Release Track") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Choose release type for ${targetRepo.publishedAppName.ifBlank { targetRepo.name }}:",
+                        fontSize = 13.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    tracks.forEach { (value, label, desc) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedBuildTrack = value }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedBuildTrack == value,
+                                onClick = { selectedBuildTrack = value }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(desc, fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val repo = targetRepo
+                        val track = selectedBuildTrack
+                        trackDialogRepo = null
+                        buildingRepoFullName = repo.fullName
+                        scope.launch {
+                            val res = adminRepository.triggerBuildEngineFromAab(
+                                sourceRepo = repo.fullName,
+                                aabUrl = repo.aabUrl,
+                                appName = repo.publishedAppName.ifBlank { repo.name },
+                                releaseTrack = track,
+                                ownerToken = ownerToken
+                            )
+                            buildingRepoFullName = null
+                            actionMessage = res.fold(
+                                onSuccess = { "Build started ($track) for ${repo.name}! Check GitHub Actions." },
+                                onFailure = { "Build failed: ${it.message}" }
+                            )
+                        }
+                    }
+                ) {
+                    Text("Start Build & Push")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { trackDialogRepo = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
