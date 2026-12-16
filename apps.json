@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797418302432",
+  "lastUpdated": "1797434241662",
   "apps": [
     {
       "id": "nox_store",
@@ -36,37 +36,6 @@
       "isSelfApp": true,
       "isDevVerified": true,
       "devBadgeLevel": "Store Founder"
-    },
-    {
-      "id": "com_shahin0964_noxkeyboard",
-      "packageName": "com.shahin0964.noxkeyboard",
-      "name": "Nox Keyboard",
-      "developer": "null",
-      "category": "Tools",
-      "summary": "**Full Changelog**: https://github.com/shahin0964/Nox-Keyboard/compare/v1.0.15...v1.0.16",
-      "description": "**Full Changelog**: https://github.com/shahin0964/Nox-Keyboard/compare/v1.0.15...v1.0.16",
-      "iconUrl": "https://raw.githubusercontent.com/shahin0964/Nox-Keyboard/main/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
-      "bannerUrl": "",
-      "screenshots": [],
-      "latestVersionCode": 26,
-      "latestVersionName": "1.1.2",
-      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.Nox.Keyboard-v1.1.2/app-universal.apk",
-      "sizeBytes": 57681766,
-      "githubRepo": "shahin0964/Nox-Keyboard",
-      "changelog": [
-        "Published via Nox Developer Studio"
-      ],
-      "minSdk": 26,
-      "targetSdk": 36,
-      "isFeatured": false,
-      "isSelfApp": false,
-      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.Nox.Keyboard-v1.1.2/app-splits.apks",
-      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.Nox.Keyboard-v1.1.2/splits-manifest.json",
-      "sha256": "faebb0690e43613c47ae61554420f083e6ab241d62f26a4d4cd70daaa5992d71",
-      "splitsSha256": "bc52ace1edceb84c994470049eac7869f083d9fc1444406e6590f43c54364afb",
-      "lastAabAssetId": 889895486,
-      "releaseTrack": "production",
-      "publishedAt": 1797417221933
     },
     {
       "id": "com_shahin0964_metrotelecom",
