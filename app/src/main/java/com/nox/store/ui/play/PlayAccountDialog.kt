@@ -42,11 +42,13 @@ fun PlayAccountDialog(
     subtitle: String,
     avatarLetter: String,
     updatesCount: Int,
+    isOwner: Boolean = false,
     onDismiss: () -> Unit,
     onManageApps: () -> Unit,
     onDownloads: () -> Unit,
     onSettings: () -> Unit,
-    onDeveloperStudio: () -> Unit,
+    onDeveloperStudio: () -> Unit = {},
+    onAdminPanel: () -> Unit = {},
     onAbout: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -100,6 +102,10 @@ fun PlayAccountDialog(
                     onManageApps
                 )
                 AccountItem(Icons.Rounded.Download, "Downloads", "Active and finished downloads", onDownloads)
+                if (isOwner) {
+                    AccountItem(Icons.Rounded.Code, "Admin Panel", "Build AAB, Approvals & Moderation", onAdminPanel)
+                    AccountItem(Icons.Rounded.Code, "Developer Studio", "Manage your studio apps", onDeveloperStudio)
+                }
                 Spacer(Modifier.height(6.dp))
             }
 

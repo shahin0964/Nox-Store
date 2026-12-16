@@ -120,6 +120,9 @@ fun SettingsScreen(
     onSettingsChanged: (StoreSettings) -> Unit,
     modifier: Modifier = Modifier,
     developerProfile: DeveloperProfile? = null,
+    isOwner: Boolean = false,
+    onOpenAdminPanel: () -> Unit = {},
+    onOpenOwnerSignIn: () -> Unit = {},
     onSaveDeveloperInfo: (studioName: String, bio: String, email: String, website: String, location: String) -> Unit = { _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
@@ -469,6 +472,9 @@ fun SettingsScreen(
                 DeveloperOptionsPage(
                     settings = settings,
                     onSettingsChanged = updateSettings,
+                    isOwner = isOwner,
+                    onOpenAdminPanel = onOpenAdminPanel,
+                    onOpenOwnerSignIn = onOpenOwnerSignIn,
                     onBack = { currentPage = SettingsPage.MAIN }
                 )
             }
@@ -992,6 +998,9 @@ private fun formatBytes(bytes: Long): String = when {
 private fun DeveloperOptionsPage(
     settings: StoreSettings,
     onSettingsChanged: (StoreSettings) -> Unit,
+    isOwner: Boolean = false,
+    onOpenAdminPanel: () -> Unit = {},
+    onOpenOwnerSignIn: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1049,6 +1058,14 @@ private fun DeveloperOptionsPage(
                 Spacer(modifier = Modifier.height(14.dp))
                 SettingsGroupTitle("Actions")
                 SettingsCard {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Code,
+                        iconTint = NoxAccentPink,
+                        title = if (isOwner) "Admin Panel (Owner)" else "Owner / Admin Sign In",
+                        subtitle = if (isOwner) "Build AAB, Approvals, Reports & Moderation" else "Sign in with @shahin0964 to access Admin Panel",
+                        onClick = { if (isOwner) onOpenAdminPanel() else onOpenOwnerSignIn() }
+                    )
+                    CardDivider()
                     SettingsNavRow(
                         icon = Icons.Rounded.Refresh,
                         iconTint = NoxUpdateBlue,

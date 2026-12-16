@@ -289,18 +289,21 @@ fun MainScaffold(
         p.studioName.ifBlank { p.displayName.ifBlank { "@" + p.username } }
     } ?: "Nox Store user"
     val avatarLetter = accountName.removePrefix("@").take(1).ifBlank { "N" }
+    val isOwner = adminRepository.isStoreOwner(developerProfile?.username)
 
     if (showAccount) {
         PlayAccountDialog(
             name = accountName,
-            subtitle = if (developerProfile != null) "Owner / Developer account" else "Official Nox Studios App Store",
+            subtitle = if (isOwner) "Store Owner (Admin)" else "Official Nox Studios App Store",
             avatarLetter = avatarLetter,
             updatesCount = updatesCount,
+            isOwner = isOwner,
             onDismiss = { showAccount = false },
             onManageApps = { showAccount = false; currentTab = StoreTab.UPDATES },
             onDownloads = { showAccount = false; currentTab = StoreTab.DOWNLOADS },
             onSettings = { showAccount = false; currentTab = StoreTab.SETTINGS },
             onDeveloperStudio = { showAccount = false; showDeveloperStudio = true },
+            onAdminPanel = { showAccount = false; showAdminPanel = true },
             onAbout = { showAccount = false; currentTab = StoreTab.SETTINGS }
         )
     }
@@ -429,6 +432,9 @@ fun MainScaffold(
                             settings = settings,
                             onSettingsChanged = { settingsRepository.updateSettings(it) },
                             developerProfile = developerProfile,
+                            isOwner = isOwner,
+                            onOpenAdminPanel = { showAdminPanel = true },
+                            onOpenOwnerSignIn = { showDeveloperStudio = true },
                             onSaveDeveloperInfo = { studio, bio, email, website, location ->
                                 developerRepository.saveDeveloperInfo(
                                     studioName = studio,
