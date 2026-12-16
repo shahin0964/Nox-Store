@@ -933,7 +933,7 @@ fun AdminPanelScreen(
                                 else -> "NO AAB YET"
                             }
                             val statusColor = when {
-                                repo.hasNewUpdate -> NoxSuccess
+                                repo.hasNewUpdate -> Color(0xFF10B981)
                                 repo.hasAab && !repo.isPublished -> colorScheme.primary
                                 repo.hasAab && repo.isPublished -> colorScheme.secondary
                                 else -> colorScheme.onSurfaceVariant
@@ -945,7 +945,7 @@ fun AdminPanelScreen(
                                     .background(colorScheme.surfaceVariant)
                                     .border(
                                         1.dp,
-                                        if (repo.hasNewUpdate) NoxSuccess.copy(alpha = 0.6f) else colorScheme.outline,
+                                        if (repo.hasNewUpdate) Color(0xFF10B981).copy(alpha = 0.6f) else colorScheme.outline,
                                         RoundedCornerShape(14.dp)
                                     )
                                     .padding(14.dp),
