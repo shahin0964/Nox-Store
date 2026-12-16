@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797441801751",
+  "lastUpdated": "1797443098854",
   "apps": [
     {
       "id": "nox_store",
@@ -299,21 +299,21 @@
       "category": "Tools",
       "summary": "Built & signed by Nox Build Engine",
       "description": "Built & signed by Nox Build Engine",
-      "latestVersionCode": 2,
-      "latestVersionName": "0.1.1",
+      "latestVersionCode": 3,
+      "latestVersionName": "0.1.2",
       "minSdk": 26,
       "targetSdk": 35,
-      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/app-universal.apk",
-      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/app-splits.apks",
-      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/splits-manifest.json",
-      "sha256": "dc42d631cefca1025965ab8a2d2b9d10f4c1ee53495da5bc6098779a765930fc",
-      "splitsSha256": "621cfb5337fc2e540c6d04cf0c065fa4249663203cd91c4ae71817dc9ec42889",
+      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.2/app-universal.apk",
+      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.2/app-splits.apks",
+      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.2/splits-manifest.json",
+      "sha256": "9c856990654adbdb8eedd59bbb2fa780dd38be8a9aa0ecf079223630e81bdedc",
+      "splitsSha256": "56ced8d151a8dcf5b4868fe622c598123e668c28d8a124277bce847af88d61dc",
       "sizeBytes": 7822553,
       "githubRepo": "shahin0964/Nox-Keyboard",
-      "lastAabAssetId": 891571777,
-      "releaseTrack": "production",
-      "publishedAt": 1797441801751,
-      "lastBuiltReleaseTag": "v0.1.1"
+      "lastAabAssetId": 891607145,
+      "releaseTrack": "beta",
+      "publishedAt": 1797443098854,
+      "lastBuiltReleaseTag": "v0.1.2"
     }
   ]
 }
