@@ -304,10 +304,22 @@ class DownloadManager(private val context: Context) {
                 .firstOrNull { d -> allNames.any { it.lowercase().endsWith("-$d.apk") } }
         } else densityBucket
 
-        return allNames.filter { raw ->
+        val masterByModule = mutableMapOf<String, String>()
+        for (raw in allNames) {
             val name = raw.substringAfterLast('/').lowercase()
+            if (name.endsWith(".apk") && name.contains("-master")) {
+                val module = name.substringBefore("-master")
+                val existing = masterByModule[module]
+                if (existing == null || name == "$module-master.apk") {
+                    masterByModule[module] = name
+                }
+            }
+        }
+        val chosenMasters = masterByModule.values.toSet()
+
+        return allNames.map { it.substringAfterLast('/').lowercase() }.filter { name ->
             name.endsWith(".apk") && (
-                name.contains("-master") ||
+                name in chosenMasters ||
                     name == "universal.apk" ||
                     (selectedAbi != null && name.endsWith("-$selectedAbi.apk")) ||
                     (fallbackDensity != null && name.endsWith("-$fallbackDensity.apk")) ||
@@ -354,7 +366,7 @@ class DownloadManager(private val context: Context) {
         if (allRemote.isEmpty()) return false
 
         val wantedNames = selectDeviceSplitNames(allRemote.map { it.name })
-        val neededSplits = allRemote.filter { it.name in wantedNames }
+        val neededSplits = allRemote.filter { it.name.lowercase() in wantedNames }
         if (neededSplits.isEmpty()) return false
 
         // Map SHA-256 -> local File for already-installed base & split APKs on this device
@@ -561,18 +573,6 @@ class DownloadManager(private val context: Context) {
             mkdirs()
         }
 
-        val deviceAbis = Build.SUPPORTED_ABIS.map { it.replace('-', '_').lowercase() }
-        val densityBucket = when {
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_LOW -> "ldpi"
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_MEDIUM -> "mdpi"
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_TV -> "tvdpi"
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_HIGH -> "hdpi"
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XHIGH -> "xhdpi"
-            context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XXHIGH -> "xxhdpi"
-            else -> "xxxhdpi"
-        }
-        val lang = Locale.getDefault().language.lowercase()
-
         val allEntries = mutableListOf<String>()
         ZipInputStream(apksFile.inputStream().buffered()).use { zis ->
             var entry = zis.nextEntry
@@ -584,35 +584,18 @@ class DownloadManager(private val context: Context) {
             }
         }
 
-        val selectedAbi = deviceAbis.firstOrNull { abi ->
-            allEntries.any { it.lowercase().endsWith("-$abi.apk") }
-        }
-        val hasDensity = allEntries.any { it.lowercase().endsWith("-$densityBucket.apk") }
-        val fallbackDensity = if (!hasDensity) {
-            listOf("xxhdpi", "xxxhdpi", "xhdpi", "hdpi", "mdpi", "anydpi")
-                .firstOrNull { d -> allEntries.any { it.lowercase().endsWith("-$d.apk") } }
-        } else densityBucket
-
+        val wantedNames = selectDeviceSplitNames(allEntries)
         val extracted = mutableListOf<File>()
         ZipInputStream(apksFile.inputStream().buffered()).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
                 val name = entry.name.substringAfterLast('/').lowercase()
-                if (!entry.isDirectory && name.endsWith(".apk")) {
-                    val keep = name.contains("-master") ||
-                        name == "universal.apk" ||
-                        (selectedAbi != null && name.endsWith("-$selectedAbi.apk")) ||
-                        (fallbackDensity != null && name.endsWith("-$fallbackDensity.apk")) ||
-                        name.endsWith("-$lang.apk") ||
-                        name.endsWith("-en.apk")
-
-                    if (keep) {
-                        val outFile = File(splitsDir, name)
-                        FileOutputStream(outFile).use { fos ->
-                            zis.copyTo(fos)
-                        }
-                        extracted.add(outFile)
+                if (!entry.isDirectory && name in wantedNames) {
+                    val outFile = File(splitsDir, name)
+                    FileOutputStream(outFile).use { fos ->
+                        zis.copyTo(fos)
                     }
+                    extracted.add(outFile)
                 }
                 entry = zis.nextEntry
             }
