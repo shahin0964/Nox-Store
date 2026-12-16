@@ -105,6 +105,13 @@ fun PlayAccountDialog(
                 if (isOwner) {
                     AccountItem(Icons.Rounded.Code, "Admin Panel", "Build AAB, Approvals & Moderation", onAdminPanel)
                     AccountItem(Icons.Rounded.Code, "Developer Studio", "Manage your studio apps", onDeveloperStudio)
+                } else {
+                    AccountItem(
+                        Icons.Rounded.Code,
+                        if (subtitle.contains("Official")) "Sign in with GitHub" else "GitHub Account",
+                        "Sign in with your GitHub account",
+                        onDeveloperStudio
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
             }
