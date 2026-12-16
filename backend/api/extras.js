@@ -26,8 +26,10 @@ async function handleReleases(req, res) {
     }
 
     const raw = await ghRes.json();
+    const isSelfRepo = repo.toLowerCase() === 'shahin0964/nox-store';
     const releases = (Array.isArray(raw) ? raw : [])
       .map((r) => {
+        if (isSelfRepo && String(r.tag_name || '').startsWith('build-')) return null;
         const assets = Array.isArray(r.assets) ? r.assets : [];
         let apk = assets.find((a) => String(a.name || '').toLowerCase().endsWith('.apk') && String(a.name || '').toLowerCase().includes('latest'));
         if (!apk) apk = assets.find((a) => String(a.name || '').toLowerCase().endsWith('.apk'));

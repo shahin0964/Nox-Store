@@ -10,9 +10,12 @@ async function enrichAppFromGitHub(app, ghHeaders) {
 
   try {
     // /releases/latest never returns pre-releases, so Beta apps would get the old stable APK.
+    // Also, for Nox Store itself, ignore `build-*` releases hosted in the same repo.
     const isBeta = String(app.releaseTrack || '').toLowerCase() === 'beta';
-    const url = isBeta
-      ? `https://api.github.com/repos/${repo}/releases?per_page=5`
+    const isSelfRepo = repo.toLowerCase() === 'shahin0964/nox-store';
+    const useList = isBeta || isSelfRepo;
+    const url = useList
+      ? `https://api.github.com/repos/${repo}/releases?per_page=10`
       : `https://api.github.com/repos/${repo}/releases/latest`;
     const res = await fetch(url, {
       headers: ghHeaders,
@@ -21,8 +24,15 @@ async function enrichAppFromGitHub(app, ghHeaders) {
     if (!res.ok) return app;
 
     const payload = await res.json();
-    const rel = isBeta
-      ? (Array.isArray(payload) ? payload.find((r) => !r.draft) : null)
+    const rel = useList
+      ? (Array.isArray(payload)
+          ? payload.find((r) => {
+              if (r.draft) return false;
+              if (String(r.tag_name || '').startsWith('build-')) return false;
+              if (!isBeta && r.prerelease) return false;
+              return true;
+            })
+          : null)
       : payload;
     if (!rel) return app;
     const tag = String(rel.tag_name || '').replace(/^v/i, '').trim();

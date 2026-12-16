@@ -249,6 +249,7 @@ jobs:
                   subprocess.check_call([
                       "gh", "release", "create", rel_tag, *upload_files,
                       "--title", title,
+                      "--latest=false",
                       "--notes", f"Built & signed by Nox Build Engine from {source_repo}"
                   ])
 

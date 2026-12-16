@@ -589,9 +589,10 @@ class AppsRepository(private val context: Context) {
 
         try {
             // GitHub's /releases/latest never returns pre-releases, so Beta apps would get the
-            // old stable APK. For Beta, take the newest non-draft release (pre-release included).
-            val releaseUrl = if (baseApp.isBeta) {
-                "https://api.github.com/repos/$repo/releases?per_page=5"
+            // old stable APK. Also, for Nox Store itself, ignore `build-*` releases hosted in this repo.
+            val useListQuery = baseApp.isBeta || baseApp.isSelfApp || repo.equals("shahin0964/Nox-Store", ignoreCase = true)
+            val releaseUrl = if (useListQuery) {
+                "https://api.github.com/repos/$repo/releases?per_page=10"
             } else {
                 "https://api.github.com/repos/$repo/releases/latest"
             }
@@ -604,12 +605,17 @@ class AppsRepository(private val context: Context) {
             client.newCall(releaseReq).execute().use { response ->
                 if (response.isSuccessful) {
                     val body = response.body?.string() ?: ""
-                    val json: JSONObject = if (baseApp.isBeta) {
+                    val json: JSONObject = if (useListQuery) {
                         val arr = JSONArray(body)
                         var picked: JSONObject? = null
                         for (r in 0 until arr.length()) {
                             val rel = arr.getJSONObject(r)
-                            if (!rel.optBoolean("draft", false)) { picked = rel; break }
+                            if (rel.optBoolean("draft", false)) continue
+                            val tag = rel.optString("tag_name", "")
+                            if (tag.startsWith("build-", ignoreCase = true)) continue
+                            if (!baseApp.isBeta && rel.optBoolean("prerelease", false)) continue
+                            picked = rel
+                            break
                         }
                         picked ?: return@use
                     } else {
