@@ -71,9 +71,9 @@ object InstallerManager {
         Log.d(TAG, "Installing APK for $realPackageName (stateKey=$packageName, size=${apkFile.length()})")
 
         return try {
-            installViaPackageInstaller(
+            installApkFilesViaPackageInstaller(
                 context = context,
-                apkFile = apkFile,
+                apkFiles = listOf(apkFile),
                 realPackageName = realPackageName,
                 stateKey = packageName,
                 unattended = unattended
@@ -85,17 +85,63 @@ object InstallerManager {
     }
 
     /**
+     * Installs multiple Split APKs (extracted from a bundletool `.apks` archive)
+     * inside a single atomic PackageInstaller.Session.
+     */
+    fun installSplitApks(
+        context: Context,
+        apkFiles: List<File>,
+        packageName: String,
+        unattended: Boolean = true
+    ): Boolean {
+        val validFiles = apkFiles.filter { it.exists() && it.length() > 0L }
+        if (validFiles.isEmpty()) {
+            Log.e(TAG, "Cannot install split APKs: no valid APK files provided")
+            return false
+        }
+
+        if (!canInstallPackages(context)) {
+            Log.w(TAG, "Install unknown apps permission not granted; opening settings")
+            openInstallPermissionSettings(context)
+            return false
+        }
+
+        val baseFile = validFiles.firstOrNull { it.name.contains("master", ignoreCase = true) } ?: validFiles.first()
+        val archivePackageName = try {
+            context.packageManager.getPackageArchiveInfo(baseFile.absolutePath, 0)?.packageName
+        } catch (_: Exception) {
+            null
+        }
+        val realPackageName = archivePackageName?.takeIf { it.isNotBlank() } ?: packageName
+        Log.d(TAG, "Installing ${validFiles.size} split APK(s) for $realPackageName")
+
+        return try {
+            installApkFilesViaPackageInstaller(
+                context = context,
+                apkFiles = validFiles,
+                realPackageName = realPackageName,
+                stateKey = packageName,
+                unattended = unattended
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Split PackageInstaller failed for $realPackageName", e)
+            false
+        }
+    }
+
+    /**
      * Android 12+ / 14+ / 15 Native Store Installation & Unattended Updates
      * Configures PACKAGE_SOURCE_STORE, USER_ACTION_NOT_REQUIRED, and Update Ownership.
      */
-    private fun installViaPackageInstaller(
+    private fun installApkFilesViaPackageInstaller(
         context: Context,
-        apkFile: File,
+        apkFiles: List<File>,
         realPackageName: String,
         stateKey: String,
         unattended: Boolean
     ): Boolean {
         val packageInstaller = context.packageManager.packageInstaller
+        val totalSize = apkFiles.sumOf { it.length() }
 
         // Abandon stale sessions (same as F-Droid SessionInstallManager) to avoid session limit errors
         for (existing in packageInstaller.mySessions) {
@@ -108,7 +154,7 @@ object InstallerManager {
 
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(realPackageName)
-            setSize(apkFile.length())
+            setSize(totalSize)
             setInstallLocation(PackageInfo.INSTALL_LOCATION_AUTO)
             setInstallReason(PackageManager.INSTALL_REASON_USER)
 
@@ -139,19 +185,26 @@ object InstallerManager {
         var outputStream: OutputStream? = null
 
         try {
-            inputStream = FileInputStream(apkFile)
-            outputStream = session.openWrite("package_$realPackageName", 0, apkFile.length())
-
             val buffer = ByteArray(65536)
-            var bytesRead: Int
-            while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                outputStream.write(buffer, 0, bytesRead)
+            for ((index, file) in apkFiles.withIndex()) {
+                val splitName = if (apkFiles.size == 1) {
+                    "package_$realPackageName"
+                } else {
+                    "${index}_${file.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}"
+                }
+                inputStream = FileInputStream(file)
+                outputStream = session.openWrite(splitName, 0, file.length())
+
+                var bytesRead: Int
+                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                    outputStream.write(buffer, 0, bytesRead)
+                }
+                session.fsync(outputStream)
+                outputStream.close()
+                outputStream = null
+                inputStream.close()
+                inputStream = null
             }
-            session.fsync(outputStream)
-            outputStream.close()
-            outputStream = null
-            inputStream.close()
-            inputStream = null
 
             val intent = Intent(context, InstallStatusReceiver::class.java).apply {
                 action = InstallStatusReceiver.ACTION_INSTALL_STATUS

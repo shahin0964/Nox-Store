@@ -454,6 +454,46 @@ class AdminRepository(private val context: Context) {
         }
     }
 
+    suspend fun triggerBuildEngineFromAab(
+        sourceRepo: String,
+        aabUrl: String = "",
+        appName: String = "",
+        category: String = "Tools",
+        releaseTrack: String = "production",
+        summary: String = "",
+        ownerToken: String?
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val payload = JSONObject().apply {
+                put("action", "build_aab")
+                put("sourceRepo", sourceRepo.trim())
+                put("aabUrl", aabUrl.trim())
+                put("appName", appName.trim())
+                put("category", category.trim().ifBlank { "Tools" })
+                put("releaseTrack", releaseTrack.trim().ifBlank { "production" })
+                put("summary", summary.trim())
+            }
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/app-manage", ownerToken)
+                .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed triggering Nox Build Engine", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun fetchAppReports(ownerToken: String?): Result<List<AppReportItem>> = withContext(Dispatchers.IO) {
         if (!StoreBackendConfig.isConfigured(context)) {
             return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))

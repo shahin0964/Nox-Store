@@ -100,7 +100,6 @@ fun PlayAccountDialog(
                     onManageApps
                 )
                 AccountItem(Icons.Rounded.Download, "Downloads", "Active and finished downloads", onDownloads)
-                AccountItem(Icons.Rounded.Code, "Developer Studio", "Publish your apps on Nox Store", onDeveloperStudio)
                 Spacer(Modifier.height(6.dp))
             }
 

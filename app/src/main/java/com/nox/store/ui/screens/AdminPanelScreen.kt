@@ -32,10 +32,12 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -76,7 +78,8 @@ enum class AdminTab(val title: String) {
     NOTICE("Notice Banner"),
     APPS("Moderation"),
     BADGES("Developers"),
-    REPORTS("Reports")
+    REPORTS("Reports"),
+    BUILD_AAB("Build AAB")
 }
 
 @Composable
@@ -857,6 +860,111 @@ fun AdminPanelScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                }
+
+                AdminTab.BUILD_AAB -> {
+                    var sourceRepo by remember { mutableStateOf("shahin0964/") }
+                    var aabUrl by remember { mutableStateOf("") }
+                    var appNameInput by remember { mutableStateOf("") }
+                    var categoryInput by remember { mutableStateOf("Tools") }
+                    var trackInput by remember { mutableStateOf("production") }
+                    var summaryInput by remember { mutableStateOf("") }
+                    var isTriggering by remember { mutableStateOf(false) }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(colorScheme.surfaceVariant)
+                            .border(1.dp, colorScheme.outline, RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Nox Build Engine (AAB → Split APKs)",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Builds signed Split APKs (.apks) & Universal APK from your repo's .aab using your Nox Studios universal keystore, then publishes to Nox Store.",
+                            fontSize = 12.sp,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = sourceRepo,
+                            onValueChange = { sourceRepo = it },
+                            label = { Text("Source GitHub Repo (owner/name) *") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = aabUrl,
+                            onValueChange = { aabUrl = it },
+                            label = { Text("Direct .aab URL (optional; auto-finds latest release)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = appNameInput,
+                            onValueChange = { appNameInput = it },
+                            label = { Text("App Name (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = categoryInput,
+                                onValueChange = { categoryInput = it },
+                                label = { Text("Category") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = trackInput,
+                                onValueChange = { trackInput = it },
+                                label = { Text("Track (production/beta)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = summaryInput,
+                            onValueChange = { summaryInput = it },
+                            label = { Text("Short Summary (optional)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2
+                        )
+                        Button(
+                            onClick = {
+                                if (sourceRepo.isBlank() || !sourceRepo.contains("/")) {
+                                    actionMessage = "Valid source repo (owner/name) required"
+                                    return@Button
+                                }
+                                isTriggering = true
+                                scope.launch {
+                                    val res = adminRepository.triggerBuildEngineFromAab(
+                                        sourceRepo = sourceRepo,
+                                        aabUrl = aabUrl,
+                                        appName = appNameInput,
+                                        category = categoryInput,
+                                        releaseTrack = trackInput,
+                                        summary = summaryInput,
+                                        ownerToken = ownerToken
+                                    )
+                                    isTriggering = false
+                                    actionMessage = res.fold(
+                                        onSuccess = { "Nox Build Engine started for $sourceRepo! Check GitHub Actions." },
+                                        onFailure = { "Build trigger failed: ${it.message}" }
+                                    )
+                                }
+                            },
+                            enabled = !isTriggering,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isTriggering) "Starting Build Engine..." else "Build & Publish from AAB")
                         }
                     }
                 }

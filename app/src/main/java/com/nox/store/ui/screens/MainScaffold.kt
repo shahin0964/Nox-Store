@@ -293,7 +293,7 @@ fun MainScaffold(
     if (showAccount) {
         PlayAccountDialog(
             name = accountName,
-            subtitle = if (developerProfile != null) "Developer account" else "Not signed in to Developer Studio",
+            subtitle = if (developerProfile != null) "Owner / Developer account" else "Official Nox Studios App Store",
             avatarLetter = avatarLetter,
             updatesCount = updatesCount,
             onDismiss = { showAccount = false },

@@ -1,0 +1,265 @@
+name: Nox Build Engine (AAB to Split APKs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "Source GitHub repo (owner/name)"
+        required: true
+        type: string
+      aab_url:
+        description: "Direct .aab download URL (leave empty to auto-pick latest .aab from source_repo releases)"
+        required: false
+        default: ""
+        type: string
+      app_name:
+        description: "Display name (optional)"
+        required: false
+        default: ""
+        type: string
+      category:
+        description: "Category (e.g. Tools, Productivity, Communication)"
+        required: false
+        default: "Tools"
+        type: string
+      release_track:
+        description: "Release track (production or beta)"
+        required: false
+        default: "production"
+        type: string
+      summary:
+        description: "Short app summary (optional)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-from-aab:
+    name: Build Signed Split APKs from AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Nox-Store
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Locate aapt2 and download bundletool
+        run: |
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 not found in ANDROID_HOME"
+            exit 1
+          fi
+          echo "AAPT2=$AAPT2" >> $GITHUB_ENV
+          curl -fL "https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar" -o /tmp/bundletool.jar
+
+      - name: Resolve and download AAB
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          AAB_URL_INPUT: ${{ inputs.aab_url }}
+        run: |
+          AAB_URL="$AAB_URL_INPUT"
+          if [ -z "$AAB_URL" ]; then
+            echo "Auto-discovering latest .aab asset in $SOURCE_REPO..."
+            AAB_URL=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$SOURCE_REPO/releases?per_page=5" | \
+              python3 -c '
+import sys, json
+rels = json.load(sys.stdin)
+for r in (rels if isinstance(rels, list) else []):
+    if r.get("draft"): continue
+    for a in r.get("assets", []):
+        if str(a.get("name", "")).lower().endswith(".aab"):
+            print(a["browser_download_url"])
+            sys.exit(0)
+')
+          fi
+          if [ -z "$AAB_URL" ]; then
+            echo "::error::No .aab found in $SOURCE_REPO releases and no aab_url provided."
+            exit 1
+          fi
+          echo "Downloading AAB from: $AAB_URL"
+          curl -fL "$AAB_URL" -o /tmp/input.aab
+          ls -lh /tmp/input.aab
+
+      - name: Decode Universal Signing Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > /tmp/nox_release.jks
+
+      - name: Build Signed Split APKs (.apks) and Universal APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          rm -rf /tmp/nox_out && mkdir -p /tmp/nox_out
+
+          java -jar /tmp/bundletool.jar build-apks \
+            --bundle=/tmp/input.aab \
+            --output=/tmp/nox_out/app-splits.apks \
+            --ks=/tmp/nox_release.jks \
+            --ks-pass="pass:$KEYSTORE_PASSWORD" \
+            --ks-key-alias="$KEY_ALIAS" \
+            --key-pass="pass:$KEY_PASSWORD" \
+            --overwrite
+
+          java -jar /tmp/bundletool.jar build-apks \
+            --bundle=/tmp/input.aab \
+            --output=/tmp/nox_out/universal.apks \
+            --mode=universal \
+            --ks=/tmp/nox_release.jks \
+            --ks-pass="pass:$KEYSTORE_PASSWORD" \
+            --ks-key-alias="$KEY_ALIAS" \
+            --key-pass="pass:$KEY_PASSWORD" \
+            --overwrite
+
+          unzip -p /tmp/nox_out/universal.apks universal.apk > /tmp/nox_out/app-universal.apk
+          rm -f /tmp/nox_out/universal.apks /tmp/nox_release.jks
+
+      - name: Inspect APK Metadata and Compute Hashes
+        run: |
+          BADGING=$("$AAPT2" dump badging /tmp/nox_out/app-universal.apk)
+          PKG=$(echo "$BADGING" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)
+          VCODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)
+          VNAME=$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+          MIN_SDK=$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\([^']*\)'.*/\1/p" | head -n 1)
+          TARGET_SDK=$(echo "$BADGING" | sed -n "s/.*targetSdkVersion:'\([^']*\)'.*/\1/p" | head -n 1)
+          APP_LABEL=$(echo "$BADGING" | sed -n "s/.*application-label:'\([^']*\)'.*/\1/p" | head -n 1)
+
+          UNIV_SHA=$(sha256sum /tmp/nox_out/app-universal.apk | awk '{print $1}')
+          SPLITS_SHA=$(sha256sum /tmp/nox_out/app-splits.apks | awk '{print $1}')
+          UNIV_SIZE=$(stat -c%s /tmp/nox_out/app-universal.apk)
+          SPLITS_SIZE=$(stat -c%s /tmp/nox_out/app-splits.apks)
+          REL_TAG="build-${PKG}-v${VNAME}"
+
+          echo "PKG=$PKG" >> $GITHUB_ENV
+          echo "VCODE=${VCODE:-1}" >> $GITHUB_ENV
+          echo "VNAME=${VNAME:-1.0.0}" >> $GITHUB_ENV
+          echo "MIN_SDK=${MIN_SDK:-26}" >> $GITHUB_ENV
+          echo "TARGET_SDK=${TARGET_SDK:-35}" >> $GITHUB_ENV
+          echo "APP_LABEL=${APP_LABEL}" >> $GITHUB_ENV
+          echo "UNIV_SHA=$UNIV_SHA" >> $GITHUB_ENV
+          echo "SPLITS_SHA=$SPLITS_SHA" >> $GITHUB_ENV
+          echo "UNIV_SIZE=$UNIV_SIZE" >> $GITHUB_ENV
+          echo "SPLITS_SIZE=$SPLITS_SIZE" >> $GITHUB_ENV
+          echo "REL_TAG=$REL_TAG" >> $GITHUB_ENV
+
+      - name: Publish Signed APKs to Nox-Store Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$REL_TAG" >/dev/null 2>&1; then
+            gh release upload "$REL_TAG" \
+              /tmp/nox_out/app-universal.apk \
+              /tmp/nox_out/app-splits.apks \
+              --clobber
+          else
+            gh release create "$REL_TAG" \
+              /tmp/nox_out/app-universal.apk \
+              /tmp/nox_out/app-splits.apks \
+              --title "${{ inputs.app_name || env.APP_LABEL || env.PKG }} v${VNAME}" \
+              --notes "Built & signed by Nox Build Engine from ${{ inputs.source_repo }}"
+          fi
+
+      - name: Update apps.json Registry
+        env:
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          INPUT_NAME: ${{ inputs.app_name }}
+          INPUT_CATEGORY: ${{ inputs.category }}
+          INPUT_TRACK: ${{ inputs.release_track }}
+          INPUT_SUMMARY: ${{ inputs.summary }}
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+import json, os, time
+
+pkg = os.environ["PKG"]
+vcode = int(os.environ["VCODE"])
+vname = os.environ["VNAME"]
+min_sdk = int(os.environ["MIN_SDK"])
+target_sdk = int(os.environ["TARGET_SDK"])
+rel_tag = os.environ["REL_TAG"]
+repo_full = os.environ["REPO_FULL"]
+source_repo = os.environ["SOURCE_REPO"]
+univ_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-universal.apk"
+splits_url = f"https://github.com/{repo_full}/releases/download/{rel_tag}/app-splits.apks"
+
+with open("apps.json", "r", encoding="utf-8") as f:
+    doc = json.load(f)
+
+apps = doc.get("apps", [])
+existing = next((a for a in apps if a.get("packageName") == pkg), None)
+
+name = os.environ.get("INPUT_NAME", "").strip() or (existing.get("name") if existing else "") or os.environ.get("APP_LABEL", "").strip() or source_repo.split("/")[-1]
+category = os.environ.get("INPUT_CATEGORY", "").strip() or (existing.get("category") if existing else "Tools")
+track = os.environ.get("INPUT_TRACK", "").strip() or (existing.get("releaseTrack") if existing else "production")
+summary = os.environ.get("INPUT_SUMMARY", "").strip() or (existing.get("summary") if existing else "") or f"Built & signed by Nox Build Engine"
+
+entry = existing if existing else {
+    "id": pkg,
+    "packageName": pkg,
+    "developer": "Nox Studios Ltd.",
+    "isDevVerified": True,
+    "devBadgeLevel": "Official",
+    "iconUrl": "",
+    "screenshots": [],
+    "changelog": ["Signed Split APK build via Nox Build Engine"],
+}
+
+entry.update({
+    "name": name,
+    "category": category,
+    "summary": summary,
+    "description": entry.get("description") or summary,
+    "latestVersionCode": vcode,
+    "latestVersionName": vname,
+    "minSdk": min_sdk,
+    "targetSdk": target_sdk,
+    "downloadUrl": univ_url,
+    "splitsUrl": splits_url,
+    "sha256": os.environ["UNIV_SHA"],
+    "splitsSha256": os.environ["SPLITS_SHA"],
+    "sizeBytes": int(os.environ["SPLITS_SIZE"]),
+    "githubRepo": source_repo,
+    "releaseTrack": track,
+    "publishedAt": int(time.time() * 1000),
+})
+
+if not existing:
+    apps.append(entry)
+
+doc["apps"] = apps
+doc["lastUpdated"] = str(int(time.time() * 1000))
+
+with open("apps.json", "w", encoding="utf-8") as f:
+    json.dump(doc, f, indent=2, ensure_ascii=False)
+PY
+
+          git config user.name "Nox Build Engine"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main || true
+          git add apps.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(build-engine): publish ${PKG} v${VNAME} [skip ci]"
+            git push origin main
+          fi

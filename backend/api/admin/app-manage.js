@@ -1,4 +1,4 @@
-const { handleCors, readRepoJson, writeRepoJson, verifyAdmin } = require('../_lib/github');
+const { handleCors, readRepoJson, writeRepoJson, verifyAdmin, OWNER, REPO } = require('../_lib/github');
 
 module.exports = async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -16,8 +16,47 @@ module.exports = async function handler(req, res) {
     const packageName = String(body.packageName || '').trim();
     const action = String(body.action || '').trim().toLowerCase();
 
+    if (action === 'build_aab') {
+      const sourceRepo = String(body.sourceRepo || '').trim();
+      if (!sourceRepo || !sourceRepo.includes('/')) {
+        return res.status(400).json({ error: 'Valid sourceRepo (owner/name) is required' });
+      }
+      const token = (process.env.GITHUB_TOKEN || '').trim();
+      if (!token) {
+        return res.status(500).json({ error: 'GITHUB_TOKEN not configured on server' });
+      }
+      const dispatchRes = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/nox-build-engine.yml/dispatches`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'User-Agent': 'NoxStore-Vercel-API/1.0',
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              source_repo: sourceRepo,
+              aab_url: String(body.aabUrl || '').trim(),
+              app_name: String(body.appName || '').trim(),
+              category: String(body.category || 'Tools').trim(),
+              release_track: String(body.releaseTrack || 'production').trim(),
+              summary: String(body.summary || '').trim(),
+            },
+          }),
+        }
+      );
+      if (!dispatchRes.ok) {
+        const errText = await dispatchRes.text();
+        return res.status(dispatchRes.status).json({ error: errText || 'Failed to trigger Nox Build Engine' });
+      }
+      return res.status(200).json({ ok: true, action: 'build_aab', sourceRepo });
+    }
+
     if (!packageName || (action !== 'toggle_featured' && action !== 'remove')) {
-      return res.status(400).json({ error: 'packageName and action ("toggle_featured" or "remove") are required' });
+      return res.status(400).json({ error: 'packageName and action ("toggle_featured", "remove", or "build_aab") are required' });
     }
 
     const { data: appsDoc, sha } = await readRepoJson('apps.json', {

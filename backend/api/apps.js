@@ -6,7 +6,7 @@ const CACHE_TTL_MS = 60 * 1000;
 
 async function enrichAppFromGitHub(app, ghHeaders) {
   const repo = String(app.githubRepo || '').trim();
-  if (!repo) return app;
+  if (!repo || app.splitsUrl) return app;
 
   try {
     // /releases/latest never returns pre-releases, so Beta apps would get the old stable APK.

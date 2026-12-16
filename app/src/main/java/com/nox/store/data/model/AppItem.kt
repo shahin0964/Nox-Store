@@ -39,6 +39,10 @@ data class AppItem(
     val publishedAt: Long = 0L,
     /** Optional lowercase hex SHA-256 of the APK at [downloadUrl]; verified after download. */
     val sha256: String = "",
+    /** Optional URL to a bundletool `.apks` split archive built by Nox Build Engine. */
+    val splitsUrl: String = "",
+    /** Optional lowercase hex SHA-256 of the `.apks` archive at [splitsUrl]. */
+    val splitsSha256: String = "",
     /**
      * Real versionCode read from this release's APK (see ReleaseTracker).
      * When known it is the single source of truth for update detection.

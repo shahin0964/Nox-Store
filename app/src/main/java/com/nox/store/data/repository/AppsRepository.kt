@@ -432,7 +432,9 @@ class AppsRepository(private val context: Context) {
             _isRefreshing.value = true
             try {
                 val currentList = _apps.value.toMutableList()
-                val indicesToSync = currentList.indices.filter { !currentList[it].githubRepo.isNullOrBlank() }
+                val indicesToSync = currentList.indices.filter {
+                    !currentList[it].githubRepo.isNullOrBlank() && currentList[it].splitsUrl.isBlank()
+                }
 
                 // Bounded concurrency (4 at a time) + single StateFlow emission at the end
                 for (batch in indicesToSync.chunked(4)) {
@@ -833,7 +835,9 @@ class AppsRepository(private val context: Context) {
                         releaseDate = cleanOpt(obj, "releaseDate", "Recent"),
                         releaseTrack = cleanOpt(obj, "releaseTrack", "production").lowercase(),
                         publishedAt = obj.optLong("publishedAt", 0L),
-                        sha256 = cleanOpt(obj, "sha256", "").lowercase()
+                        sha256 = cleanOpt(obj, "sha256", "").lowercase(),
+                        splitsUrl = cleanOpt(obj, "splitsUrl", ""),
+                        splitsSha256 = cleanOpt(obj, "splitsSha256", "").lowercase()
                     )
                 )
             }
