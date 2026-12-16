@@ -940,8 +940,8 @@ fun AdminPanelScreen(
                             )
                             Button(
                                 onClick = {
-                                    if (sourceRepo.isBlank() || !sourceRepo.contains("/")) {
-                                        actionMessage = "Valid source repo (owner/name) required"
+                                    if (sourceRepo.isBlank() || (sourceRepo.trim().uppercase() != "AUTO" && !sourceRepo.contains("/"))) {
+                                        actionMessage = "Valid source repo (owner/name or AUTO) required"
                                         return@Button
                                     }
                                     isTriggering = true
@@ -966,6 +966,26 @@ fun AdminPanelScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(if (isTriggering) "Starting Build Engine..." else "Build & Publish from AAB")
+                            }
+                            Button(
+                                onClick = {
+                                    isTriggering = true
+                                    scope.launch {
+                                        val res = adminRepository.triggerBuildEngineFromAab(
+                                            sourceRepo = "AUTO",
+                                            ownerToken = ownerToken
+                                        )
+                                        isTriggering = false
+                                        actionMessage = res.fold(
+                                            onSuccess = { "Auto-scan started for all published apps!" },
+                                            onFailure = { "Auto-scan failed: ${it.message}" }
+                                        )
+                                    }
+                                },
+                                enabled = !isTriggering,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Auto-Check All Published Apps")
                             }
                         }
                     }

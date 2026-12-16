@@ -18,8 +18,8 @@ module.exports = async function handler(req, res) {
 
     if (action === 'build_aab') {
       const sourceRepo = String(body.sourceRepo || '').trim();
-      if (!sourceRepo || !sourceRepo.includes('/')) {
-        return res.status(400).json({ error: 'Valid sourceRepo (owner/name) is required' });
+      if (!sourceRepo || (sourceRepo.toUpperCase() !== 'AUTO' && !sourceRepo.includes('/'))) {
+        return res.status(400).json({ error: 'Valid sourceRepo (owner/name or AUTO) is required' });
       }
       const token = (process.env.GITHUB_TOKEN || '').trim();
       if (!token) {
