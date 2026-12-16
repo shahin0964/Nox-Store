@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797441018612",
+  "lastUpdated": "1797441801751",
   "apps": [
     {
       "id": "nox_store",
@@ -299,20 +299,21 @@
       "category": "Tools",
       "summary": "Built & signed by Nox Build Engine",
       "description": "Built & signed by Nox Build Engine",
-      "latestVersionCode": 1,
-      "latestVersionName": "0.1.0",
+      "latestVersionCode": 2,
+      "latestVersionName": "0.1.1",
       "minSdk": 26,
       "targetSdk": 35,
-      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/app-universal.apk",
-      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/app-splits.apks",
-      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.0/splits-manifest.json",
-      "sha256": "8d2de1719895ead7ae952e8358e3375d98467c95dc034fee810c8d41524242e5",
-      "splitsSha256": "94ea113e073c56a6482ebd17bef58e1cffea23dbbef747dded92badeb02448d5",
-      "sizeBytes": 7814361,
+      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/app-universal.apk",
+      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/app-splits.apks",
+      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v0.1.1/splits-manifest.json",
+      "sha256": "dc42d631cefca1025965ab8a2d2b9d10f4c1ee53495da5bc6098779a765930fc",
+      "splitsSha256": "621cfb5337fc2e540c6d04cf0c065fa4249663203cd91c4ae71817dc9ec42889",
+      "sizeBytes": 7822553,
       "githubRepo": "shahin0964/Nox-Keyboard",
-      "lastAabAssetId": 1797440982,
+      "lastAabAssetId": 891571777,
       "releaseTrack": "production",
-      "publishedAt": 1797441018612
+      "publishedAt": 1797441801751,
+      "lastBuiltReleaseTag": "v0.1.1"
     }
   ]
 }
