@@ -100,6 +100,7 @@ fun AdminPanelScreen(
     val pendingApps by adminRepository.pendingApps.collectAsState()
     val registeredDevelopers by adminRepository.registeredDevelopers.collectAsState()
     val appReports by adminRepository.appReports.collectAsState()
+    val ownerRepos by adminRepository.ownerRepos.collectAsState()
 
     var currentTab by remember { mutableStateOf(AdminTab.OVERVIEW) }
     var noticeTitleInput by remember(storeNotice) { mutableStateOf(storeNotice?.title ?: "STORE ANNOUNCEMENT") }
@@ -112,6 +113,7 @@ fun AdminPanelScreen(
     var isLoadingDevs by remember { mutableStateOf(false) }
     var updatingDev by remember { mutableStateOf<String?>(null) }
     var isLoadingReports by remember { mutableStateOf(false) }
+    var isLoadingRepos by remember { mutableStateOf(false) }
 
     var newDevInput by remember { mutableStateOf("") }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -161,6 +163,21 @@ fun AdminPanelScreen(
         }
     }
 
+    fun refreshOwnerRepos() {
+        if (isLoadingRepos) return
+        scope.launch {
+            isLoadingRepos = true
+            try {
+                val res = adminRepository.fetchOwnerRepos(ownerToken)
+                res.onFailure { err ->
+                    actionMessage = "Repos: ${err.message}"
+                }
+            } finally {
+                isLoadingRepos = false
+            }
+        }
+    }
+
     LaunchedEffect(currentTab) {
         if (currentTab == AdminTab.APPROVALS) {
             refreshPending()
@@ -168,6 +185,8 @@ fun AdminPanelScreen(
             refreshDevelopers()
         } else if (currentTab == AdminTab.REPORTS) {
             refreshReports()
+        } else if (currentTab == AdminTab.BUILD_AAB) {
+            refreshOwnerRepos()
         }
     }
 
@@ -866,6 +885,153 @@ fun AdminPanelScreen(
 
                 AdminTab.BUILD_AAB -> {
                     item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "My GitHub Repositories",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Repos with new .aab updates appear at the top",
+                                    fontSize = 11.sp,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = if (isLoadingRepos) "Loading..." else "Refresh",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary,
+                                modifier = Modifier.clickable(enabled = !isLoadingRepos) { refreshOwnerRepos() }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    if (isLoadingRepos && ownerRepos.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                            }
+                        }
+                    } else if (ownerRepos.isNotEmpty()) {
+                        items(ownerRepos, key = { it.fullName }) { repo ->
+                            var isBuildingThis by remember(repo.fullName) { mutableStateOf(false) }
+                            val statusText = when {
+                                repo.hasNewUpdate -> "NEW AAB UPDATE"
+                                repo.hasAab && !repo.isPublished -> "AAB READY"
+                                repo.hasAab && repo.isPublished -> "UP TO DATE"
+                                else -> "NO AAB YET"
+                            }
+                            val statusColor = when {
+                                repo.hasNewUpdate -> NoxSuccess
+                                repo.hasAab && !repo.isPublished -> colorScheme.primary
+                                repo.hasAab && repo.isPublished -> colorScheme.secondary
+                                else -> colorScheme.onSurfaceVariant
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colorScheme.surfaceVariant)
+                                    .border(
+                                        1.dp,
+                                        if (repo.hasNewUpdate) NoxSuccess.copy(alpha = 0.6f) else colorScheme.outline,
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = repo.publishedAppName.ifBlank { repo.name },
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = repo.fullName + if (repo.releaseTag.isNotBlank()) " • ${repo.releaseTag}" else "",
+                                            fontSize = 11.sp,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(statusColor.copy(alpha = 0.16f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = statusText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusColor
+                                        )
+                                    }
+                                }
+                                if (repo.aabName.isNotBlank() || repo.publishedVersion.isNotBlank()) {
+                                    Text(
+                                        text = buildString {
+                                            if (repo.aabName.isNotBlank()) append("AAB: ${repo.aabName}")
+                                            if (repo.publishedVersion.isNotBlank()) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("Store: v${repo.publishedVersion}")
+                                            }
+                                        },
+                                        fontSize = 11.sp,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        isBuildingThis = true
+                                        scope.launch {
+                                            val res = adminRepository.triggerBuildEngineFromAab(
+                                                sourceRepo = repo.fullName,
+                                                aabUrl = repo.aabUrl,
+                                                appName = repo.publishedAppName.ifBlank { repo.name },
+                                                ownerToken = ownerToken
+                                            )
+                                            isBuildingThis = false
+                                            actionMessage = res.fold(
+                                                onSuccess = { "Build started for ${repo.name}! Check GitHub Actions." },
+                                                onFailure = { "Build failed: ${it.message}" }
+                                            )
+                                        }
+                                    },
+                                    enabled = repo.hasAab && !isBuildingThis,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        when {
+                                            isBuildingThis -> "Starting Build..."
+                                            repo.hasNewUpdate -> "Build & Push Update"
+                                            repo.hasAab -> "Build & Push to Store"
+                                            else -> "No .aab in Releases"
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(6.dp))
                         var sourceRepo by remember { mutableStateOf("shahin0964/") }
                         var aabUrl by remember { mutableStateOf("") }
                         var appNameInput by remember { mutableStateOf("") }

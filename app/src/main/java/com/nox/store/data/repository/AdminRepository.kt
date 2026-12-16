@@ -7,6 +7,7 @@ import android.util.Log
 import com.nox.store.data.model.AppItem
 import com.nox.store.data.model.AppReportItem
 import com.nox.store.data.model.DeveloperBadgeData
+import com.nox.store.data.model.OwnerRepoItem
 import com.nox.store.data.model.RegisteredDeveloper
 import com.nox.store.data.model.StoreNotice
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,9 @@ class AdminRepository(private val context: Context) {
 
     private val _appReports = MutableStateFlow<List<AppReportItem>>(emptyList())
     val appReports: StateFlow<List<AppReportItem>> = _appReports.asStateFlow()
+
+    private val _ownerRepos = MutableStateFlow<List<OwnerRepoItem>>(emptyList())
+    val ownerRepos: StateFlow<List<OwnerRepoItem>> = _ownerRepos.asStateFlow()
 
     fun isOwner(username: String?): Boolean {
         if (username.isNullOrBlank()) return false
@@ -450,6 +454,52 @@ class AdminRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed managing live app", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchOwnerRepos(ownerToken: String?): Result<List<OwnerRepoItem>> = withContext(Dispatchers.IO) {
+        if (!StoreBackendConfig.isConfigured(context)) {
+            return@withContext Result.failure(Exception("Vercel Backend URL is not configured."))
+        }
+        try {
+            val baseUrl = StoreBackendConfig.getBaseUrl(context)
+            val req = buildAdminRequestBuilder("$baseUrl/api/admin/app-manage?action=repos", ownerToken).build()
+            client.newCall(req).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val msg = try { JSONObject(body).optString("error", "HTTP ${res.code}") } catch (_: Exception) { "HTTP ${res.code}" }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val arr = JSONObject(body).optJSONArray("repos") ?: JSONArray()
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        add(
+                            OwnerRepoItem(
+                                fullName = o.optString("fullName"),
+                                name = o.optString("name"),
+                                description = o.optString("description"),
+                                pushedAt = o.optString("pushedAt"),
+                                isPrivate = o.optBoolean("isPrivate", false),
+                                isPublished = o.optBoolean("isPublished", false),
+                                publishedAppName = o.optString("publishedAppName"),
+                                publishedVersion = o.optString("publishedVersion"),
+                                releaseTag = o.optString("releaseTag"),
+                                hasAab = o.optBoolean("hasAab", false),
+                                aabName = o.optString("aabName"),
+                                aabUrl = o.optString("aabUrl"),
+                                aabAssetId = o.optLong("aabAssetId", 0L),
+                                hasNewUpdate = o.optBoolean("hasNewUpdate", false)
+                            )
+                        )
+                    }
+                }
+                _ownerRepos.value = list
+                Result.success(list)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed fetching owner repos", e)
             Result.failure(e)
         }
     }

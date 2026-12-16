@@ -61,6 +61,23 @@ data class AppReleaseHistoryItem(
     val sizeBytes: Long = 0L
 )
 
+data class OwnerRepoItem(
+    val fullName: String,
+    val name: String,
+    val description: String = "",
+    val pushedAt: String = "",
+    val isPrivate: Boolean = false,
+    val isPublished: Boolean = false,
+    val publishedAppName: String = "",
+    val publishedVersion: String = "",
+    val releaseTag: String = "",
+    val hasAab: Boolean = false,
+    val aabName: String = "",
+    val aabUrl: String = "",
+    val aabAssetId: Long = 0L,
+    val hasNewUpdate: Boolean = false
+)
+
 data class GitHubRepoItem(
     val name: String,
     val fullName: String,
