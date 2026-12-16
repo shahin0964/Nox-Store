@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797449926264",
+  "lastUpdated": "1797450201253",
   "apps": [
     {
       "id": "nox_store",
@@ -276,21 +276,21 @@
       "category": "Tools",
       "summary": "Built & signed by Nox Build Engine",
       "description": "Built & signed by Nox Build Engine",
-      "latestVersionCode": 10,
-      "latestVersionName": "1.0.5",
+      "latestVersionCode": 11,
+      "latestVersionName": "1.0.6",
       "minSdk": 26,
       "targetSdk": 35,
-      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.5/app-universal.apk",
-      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.5/app-splits.apks",
-      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.5/splits-manifest.json",
-      "sha256": "6ab7ecf5b1a360d77568ac65615d61d681ac7bb384ce9ef7432a36de0b81ea2c",
-      "splitsSha256": "864e9b64bf153a0b9e640d0903015805f2368fd29dcd2fb0a7e63d1d0cdbadd6",
-      "sizeBytes": 5181737,
+      "downloadUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.6/app-universal.apk",
+      "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.6/app-splits.apks",
+      "splitsManifestUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-com.nox.keyboard-v1.0.6/splits-manifest.json",
+      "sha256": "5547ede4c2b15f6001998273e3715aeebe28e84343453bb71a3c511f3f0ea1dd",
+      "splitsSha256": "8914944295ea3c369964a1b765955dfd8b92d640f6950aeaf704a4266cc48c34",
+      "sizeBytes": 5209017,
       "githubRepo": "shahin0964/Nox-Keyboard",
-      "lastAabAssetId": 892111076,
+      "lastAabAssetId": 892132505,
       "releaseTrack": "beta",
-      "publishedAt": 1797449926264,
-      "lastBuiltReleaseTag": "v1.0.5"
+      "publishedAt": 1797450201253,
+      "lastBuiltReleaseTag": "v1.0.6"
     }
   ]
 }
