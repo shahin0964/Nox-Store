@@ -2,7 +2,7 @@
   "storeName": "Nox Store",
   "version": 1,
   "description": "Central GitHub-Powered Open Registry for Nox Store",
-  "lastUpdated": "1797555982017",
+  "lastUpdated": "1797579065630",
   "apps": [
     {
       "id": "nox_store",
@@ -253,7 +253,7 @@
       "isSelfApp": false,
       "releaseTrack": "production",
       "sha256": "156b7b045f5610dd318fce4fdc006f2144a321b975817708db2730b47c623cce",
-      "publishedAt": 1797555982017,
+      "publishedAt": 1797579065630,
       "isDevVerified": true,
       "devBadgeLevel": "Store Founder",
       "splitsUrl": "https://github.com/shahin0964/Nox-Store/releases/download/build-internet.billing.manager-v1.0.110/app-splits.apks",
